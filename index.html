@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bullworker Trainer</title>
+<style>
+:root{
+  --bg:#0f1420; --card:#1a2233; --card2:#222c42; --line:#2e3a55;
+  --txt:#e8edf7; --mut:#8fa0bd; --acc:#ffb020; --acc2:#3da9fc;
+  --ok:#3ecf8e; --bad:#ff5d5d; --rest:#7c6cff;
+}
+*{box-sizing:border-box; margin:0; padding:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--txt); min-height:100vh; padding-bottom:90px}
+header{position:sticky; top:0; z-index:20; background:rgba(15,20,32,.95); backdrop-filter:blur(6px); border-bottom:1px solid var(--line); padding:10px 14px}
+h1{font-size:1.15rem; display:flex; align-items:center; gap:8px}
+h1 .logo{background:var(--acc); color:#111; border-radius:8px; padding:2px 8px; font-weight:800; font-size:.85rem}
+h2{font-size:1.05rem; margin-bottom:10px}
+h3{font-size:.95rem; margin:12px 0 6px}
+nav{display:flex; gap:6px; margin-top:10px; overflow-x:auto; padding-bottom:2px}
+nav button{flex:0 0 auto; background:var(--card); color:var(--mut); border:1px solid var(--line); border-radius:999px; padding:7px 14px; font-size:.85rem; cursor:pointer}
+nav button.active{background:var(--acc); color:#111; border-color:var(--acc); font-weight:700}
+main{max-width:860px; margin:0 auto; padding:14px}
+.card{background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px}
+.row{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+.grid2{display:grid; grid-template-columns:1fr 1fr; gap:8px}
+.grid3{display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px}
+label{font-size:.75rem; color:var(--mut); display:block; margin-bottom:3px}
+input,select,textarea{width:100%; background:var(--card2); border:1px solid var(--line); color:var(--txt); border-radius:9px; padding:9px 10px; font-size:.95rem}
+input:focus,select:focus,textarea:focus{outline:none; border-color:var(--acc2)}
+.btn{background:var(--card2); color:var(--txt); border:1px solid var(--line); border-radius:10px; padding:10px 14px; font-size:.9rem; cursor:pointer}
+.btn:hover{border-color:var(--acc2)}
+.btn.primary{background:var(--acc); color:#111; border-color:var(--acc); font-weight:700}
+.btn.good{background:var(--ok); color:#08130d; border-color:var(--ok); font-weight:700}
+.btn.rest{background:var(--rest); color:#fff; border-color:var(--rest); font-weight:700}
+.btn.danger{color:var(--bad)}
+.btn.small{padding:5px 9px; font-size:.8rem; border-radius:8px}
+.btn:disabled{opacity:.45; cursor:not-allowed}
+.muted{color:var(--mut); font-size:.82rem}
+.pill{display:inline-block; background:var(--card2); border:1px solid var(--line); border-radius:999px; padding:3px 10px; font-size:.75rem; color:var(--mut)}
+.dot{display:inline-block; width:12px; height:12px; border-radius:50%; vertical-align:-1px; margin-right:5px; border:1px solid rgba(255,255,255,.35)}
+.list-item{display:flex; justify-content:space-between; align-items:center; gap:10px; background:var(--card2); border:1px solid var(--line); border-radius:11px; padding:10px 12px; margin-bottom:8px}
+.list-item .title{font-weight:600}
+.timerbox{text-align:center; padding:18px 10px}
+.timercircle{width:190px; height:190px; margin:10px auto; border-radius:50%; display:flex; flex-direction:column; align-items:center; justify-content:center; border:6px solid var(--acc2); background:var(--card2)}
+.timercircle.work{border-color:var(--acc)}
+.timercircle.rest{border-color:var(--rest)}
+.timertime{font-size:2.7rem; font-weight:800; font-variant-numeric:tabular-nums}
+.setdots{display:flex; gap:6px; justify-content:center; margin:8px 0}
+.setdots span{width:12px; height:12px; border-radius:50%; background:var(--line)}
+.setdots span.done{background:var(--ok)}
+.setdots span.cur{background:var(--acc); outline:2px solid var(--acc); outline-offset:2px}
+table{width:100%; border-collapse:collapse; font-size:.85rem}
+th,td{text-align:left; padding:6px 6px; border-bottom:1px solid var(--line)}
+th{color:var(--mut); font-weight:600; font-size:.75rem}
+.kbd{font-variant-numeric:tabular-nums}
+.bar-wrap{background:var(--card2); border-radius:6px; height:8px; overflow:hidden; margin-top:4px}
+.bar{height:100%; background:var(--ok)}
+.toast{position:fixed; left:50%; bottom:100px; transform:translateX(-50%); background:var(--ok); color:#08130d; padding:10px 18px; border-radius:999px; font-weight:700; z-index:50; opacity:0; transition:opacity .3s; pointer-events:none}
+.toast.show{opacity:1}
+.hidden{display:none}
+.flexgrow{flex:1}
+.drag-hint{font-size:.7rem; color:var(--mut)}
+.big-input{font-size:1.2rem; text-align:center; font-weight:700}
+hr.sep{border:none; border-top:1px solid var(--line); margin:12px 0}
+@media (max-width:520px){ .grid3{grid-template-columns:1fr 1fr} }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="logo">BW</span> Bullworker Trainer</h1>
+  <nav id="nav"></nav>
+</header>
+<main id="main"></main>
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+/* ================= Hilfsfunktionen ================= */
+const $ = s => document.querySelector(s);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function fmtTime(sec){ sec = Math.max(0, Math.round(sec)); const m = Math.floor(sec/60), s = sec%60; return m + ":" + String(s).padStart(2,"0"); }
+function fmtDate(ts){ const d = new Date(ts); return d.toLocaleDateString("de-DE",{weekday:"short", day:"2-digit", month:"2-digit", year:"numeric"}) + " · " + d.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}); }
+function toast(msg){ const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._to); t._to = setTimeout(()=>t.classList.remove("show"), 2200); }
+function download(name, text){ const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text],{type:"application/json"})); a.download = name; a.click(); URL.revokeObjectURL(a.href); }
+
+/* ================= Datenmodell ================= */
+const STORE_KEY = "bullworkerTrainer.v1";
+
+const SPRING_COLORS = [
+  { id:"gelb",  name:"Gelb (leicht)",  hex:"#ffd23f", kg:5  },
+  { id:"gruen", name:"Grün",           hex:"#3ecf8e", kg:10 },
+  { id:"rot",   name:"Rot",            hex:"#ff5d5d", kg:15 },
+  { id:"blau",  name:"Blau (schwer)",  hex:"#3da9fc", kg:20 },
+  { id:"schwarz", name:"Schwarz (extra)", hex:"#8fa0bd", kg:25 }
+];
+const colorById = id => SPRING_COLORS.find(c => c.id === id) || SPRING_COLORS[0];
+
+const DAYS = ["mo","di","mi","do","fr","sa","so"];
+const DAY_NAMES = { mo:"Montag", di:"Dienstag", mi:"Mittwoch", do:"Donnerstag", fr:"Freitag", sa:"Samstag", so:"Sonntag" };
+
+function defaultExercises(){
+  const E = (name, group, color, time, sets, note) =>
+    ({ id: uid(), name, group, springColor: color, mode:"time", defaultTime: time, defaultReps: 0, sets, rest: 45, notes: note || "" });
+  return [
+    E("Brustkompression","Brust","rot",10,3,"Expander vor der Brust drücken, Ellenbogen auf Schulterhöhe"),
+    E("Brustzug","Brust","rot",10,3,"Arme ziehen von außen nach innen zur Körpermitte"),
+    E("Rückenzug","Rücken","gruen",10,3,"Rücken durchstrecken gegen den Widerstand"),
+    E("Lat-Zug","Rücken","gruen",10,3,"Arme seitlich nach unten ziehen"),
+    E("Schulterdruck","Schultern","gelb",10,3,"Expander über Kopf drücken"),
+    E("Schulterheben","Schultern","gelb",10,2,"Fernrohr-Griff ziehen, Schultern hoch"),
+    E("Bizeps-Curl","Arme","rot",8,3,"Unterarm gegen Widerstand beugen"),
+    E("Trizepsdruck","Arme","rot",8,3,"Arm nach hinten gegen Feder drücken"),
+    E("Bauchpressen","Bauch","gruen",10,3,"Kompression im Sitzen, Bauch anspannen"),
+    E("Beinpresse","Beine","blau",12,3,"Beine gegen Bow drücken"),
+    E("Kniebeuge-Kompression","Beine","blau",10,2,"Bow zwischen Beinen drücken"),
+    E("Wadendruck","Waden","gruen",12,2,"Fußballen gegen Bow drücken")
+  ];
+}
+
+function defaultRoutine(ex){
+  const by = n => ex.find(e => e.name === n);
+  const I = (name, sets, time) => { const e = by(name); return { exerciseId: e.id, sets, time, reps: 0, rest: e.rest }; };
+  return [{
+    id: uid(), name: "Ganzkörper A", description: "Vollständiges Ganzkörper-Training mit dem Bullworker",
+    items: [ I("Brustkompression",3,10), I("Rückenzug",3,10), I("Schulterdruck",3,10),
+             I("Bizeps-Curl",3,8), I("Trizepsdruck",3,8), I("Bauchpressen",3,10),
+             I("Beinpresse",3,12), I("Wadendruck",2,12) ]
+  }];
+}
+
+function blankPlan(){ const p = {}; DAYS.forEach(d => p[d] = null); p.mo = 0; p.mi = 0; p.fr = 0; return p; }
+
+function seedState(){
+  const ex = defaultExercises();
+  return { exercises: ex, routines: defaultRoutine(ex), plan: blankPlan(), history: [], settings: { sound: true } };
+}
+
+let state;
+try { state = JSON.parse(localStorage.getItem(STORE_KEY)) || seedState(); }
+catch(e){ state = seedState(); }
+if (!state.exercises || !state.routines) state = Object.assign(seedState(), state);
+
+function save(){ localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
+
+/* Letzte Werte pro Übung aus dem Verlauf */
+function lastValuesFor(exerciseId){
+  for (const sess of state.history){
+    for (const en of sess.entries){
+      if (en.exerciseId === exerciseId) return en;
+    }
+  }
+  return null;
+}
+function exerciseById(id){ return state.exercises.find(e => e.id === id); }
+function routineById(id){ return state.routines.find(r => r.id === id); }
+function routineName(id){ const r = routineById(id); return r ? r.name : "—"; }
+
+/* ================= Sound ================= */
+let audioCtx = null;
+function beep(freq, dur, when){
+  if (!state.settings.sound) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.frequency.value = freq; o.type = "sine";
+    o.connect(g); g.connect(audioCtx.destination);
+    const t = audioCtx.currentTime + (when || 0);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.35, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.start(t); o.stop(t + dur + 0.05);
+  } catch(e){}
+}
+function beepEnd(){ beep(880, .18, 0); beep(880, .18, .25); beep(1320, .3, .5); }
+
+/* ================= Navigation ================= */
+const TABS = [
+  ["train","Trainieren"], ["uebungen","Übungen"], ["routinen","Routinen"],
+  ["plan","Trainingsplan"], ["fortschritt","Fortschritt"], ["daten","Daten"]
+];
+let tab = "train";
+function renderNav(){
+  $("#nav").innerHTML = TABS.map(([id, label]) =>
+    `<button data-t="${id}" class="${tab===id?"active":""}">${label}</button>`).join("");
+  $("#nav").querySelectorAll("button").forEach(b => b.onclick = () => { tab = b.dataset.t; render(); });
+}
+
+function render(){ renderNav(); const m = $("#main"); m.innerHTML = ""; ({train:renderTrain, uebungen:renderUebungen, routinen:renderRoutinen, plan:renderPlan, fortschritt:renderFortschritt, daten:renderDaten})[tab](m); }
+
+/* ================= TRAINIEREN ================= */
+let session = null;
+
+function renderTrain(m){
+  if (session){ renderSession(m); return; }
+  const c = document.createElement("div");
+  c.innerHTML = `
+    <h2>Training starten</h2>
+    <div class="card">
+      <label>Routine wählen</label>
+      <select id="pickRoutine">
+        ${state.routines.map((r,i)=>`<option value="${i}">${esc(r.name)} (${r.items.length} Übungen)</option>`).join("")}
+      </select>
+      <div id="routinePreview" class="muted" style="margin-top:10px"></div>
+      <div class="row" style="margin-top:12px">
+        <button class="btn primary" id="btnStart">▶ Training starten</button>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Heutiger Plan</h3>
+      <div id="todayPlan" class="muted"></div>
+    </div>`;
+  m.appendChild(c);
+  const sel = $("#pickRoutine");
+  const preview = () => {
+    const r = state.routines[+sel.value];
+    $("#routinePreview").innerHTML = r ? r.items.map(it => {
+      const ex = exerciseById(it.exerciseId); if (!ex) return "";
+      const col = colorById(it.springColor || ex.springColor);
+      return `<div style="margin:4px 0">• ${esc(ex.name)} – ${it.sets} × ${it.time}s <span class="dot" style="background:${col.hex}"></span>${col.kg} kg</div>`;
+    }).join("") : "";
+  };
+  sel.onchange = preview; preview();
+  $("#btnStart").onclick = () => startSession(state.routines[+sel.value]);
+  const todayKey = DAYS[(new Date().getDay() + 6) % 7];
+  const tid = state.plan[todayKey];
+  $("#todayPlan").innerHTML = `Heute ist ${DAY_NAMES[todayKey]}: <b>${tid === null ? "Ruhetag 😴" : esc(routineName(tid))}</b>`;
+}
+
+function startSession(routine){
+  const items = routine.items.map(it => {
+    const ex = exerciseById(it.exerciseId); if (!ex) return null;
+    const last = lastValuesFor(it.exerciseId);
+    return {
+      exerciseId: it.exerciseId, name: ex.name,
+      sets: it.sets || ex.sets || 3,
+      time: it.time || ex.defaultTime || 10,
+      reps: it.reps || 0,
+      rest: it.rest != null ? it.rest : (ex.rest || 45),
+      springColor: last ? last.springColor : (it.springColor || ex.springColor),
+      kg: last ? last.kg : colorById(it.springColor || ex.springColor).kg,
+      last: last ? `${last.kg} kg · ${last.time}s${last.reps ? " · " + last.reps + " Wh" : ""} (${colorById(last.springColor).name})` : null,
+      done: []
+    };
+  }).filter(Boolean);
+  if (!items.length){ toast("Routine enthält keine gültigen Übungen"); return; }
+  session = { routineId: routine.id, routineName: routine.name, items, idx: 0, phase: "idle", remaining: 0, timerId: null, startedAt: Date.now() };
+  render();
+}
+
+function renderSession(m){
+  const s = session, it = s.items[s.idx];
+  const card = document.createElement("div");
+  const totalSets = s.items.reduce((a,i)=>a+i.sets,0);
+  const doneSets = s.items.reduce((a,i)=>a+i.done.length,0);
+  const pct = Math.round(100*doneSets/totalSets);
+  const dots = it.done.map(()=>`<span class="done"></span>`).join("") +
+    (s.phase !== "idle" ? `<span class="cur"></span>` : "") +
+    Array(Math.max(0, it.sets - it.done.length - (s.phase!=="idle"?1:0))).fill("<span></span>").join("");
+
+  let phaseHTML = "";
+  if (s.phase === "idle"){
+    phaseHTML = `
+      <div class="timerbox">
+        <div class="muted">Satz ${it.done.length+1} von ${it.sets}</div>
+        <div class="timercircle"><div class="timertime">${it.time}</div><div class="muted">Sekunden halten</div></div>
+        <button class="btn primary" id="btnGo">▶ Satz starten</button>
+      </div>`;
+  } else {
+    const cls = s.phase === "work" ? "work" : "rest";
+    const label = s.phase === "work" ? "HALTEN!" : "Pause";
+    phaseHTML = `
+      <div class="timerbox">
+        <div class="muted">${s.phase === "work" ? "Satz "+(it.done.length+1)+" von "+it.sets : "Nächster Satz in"}</div>
+        <div class="timercircle ${cls}"><div class="timertime" id="timerDisp">${fmtTime(s.remaining)}</div><div class="muted">${label}</div></div>
+        <div class="row" style="justify-content:center">
+          ${s.phase === "work" ? `<button class="btn good" id="btnFinish">✓ Satz erledigt</button><button class="btn" id="btnPlus10">+10 s</button><button class="btn" id="btnResetT">⟲</button>` : `<button class="btn rest" id="btnSkipRest">Pause überspringen ▸</button><button class="btn" id="btnRestPlus">+15 s</button>`}
+        </div>
+      </div>`;
+  }
+
+  card.innerHTML = `
+    <div class="card">
+      <div class="row"><span class="pill">${esc(s.routineName)}</span><span class="pill">Übung ${s.idx+1}/${s.items.length}</span><span class="pill">${pct}% erledigt</span>
+      <div class="flexgrow"></div><button class="btn small danger" id="btnAbort">Abbrechen</button></div>
+      <div class="bar-wrap"><div class="bar" style="width:${pct}%"></div></div>
+      <h2 style="margin-top:10px">${esc(it.name)}</h2>
+      <div class="grid3" style="margin-top:8px">
+        <div><label>Federfarbe</label>
+          <select id="sColor">${SPRING_COLORS.map(c=>`<option value="${c.id}" data-kg="${c.kg}" ${c.id===it.springColor?"selected":""}>${c.name}</option>`).join("")}</select></div>
+        <div><label>Kilo (kg)</label><input type="number" id="sKg" class="big-input" min="0" max="200" step="0.5" value="${it.kg}"></div>
+        <div><label>Haltezeit (s)</label><input type="number" id="sTime" class="big-input" min="1" max="600" value="${it.time}"></div>
+      </div>
+      ${it.last ? `<div class="muted" style="margin-top:8px">📌 Letztes Mal: ${esc(it.last)}</div>` : ""}
+      <hr class="sep">
+      ${phaseHTML}
+      <div class="setdots">${dots}</div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn small" id="btnPrev" ${s.idx===0?"disabled":""}>◂ Übung</button>
+        <button class="btn small" id="btnNext" ${s.idx===s.items.length-1?"disabled":""}>Übung ▸</button>
+        <div class="flexgrow"></div>
+        <button class="btn small" id="btnEditRest">⏱ Pause: ${it.rest}s</button>
+      </div>
+    </div>
+    <div class="card"><h3>Trainingsprotokoll</h3>${sessionLogTable()}</div>`;
+  m.appendChild(card);
+
+  const setPhase = p => { s.phase = p; render(); };
+  $("#btnAbort").onclick = () => { if (confirm("Training abbrechen? Fortschritt geht verloren, sofern du es nicht speicherst.")) { stopTimer(); session = null; render(); } };
+  $("#btnPrev").onclick = () => { stopTimer(); s.idx = Math.max(0, s.idx-1); s.phase = "idle"; render(); };
+  $("#btnNext").onclick = () => { stopTimer(); s.idx = Math.min(s.items.length-1, s.idx+1); s.phase = "idle"; render(); };
+  $("#btnEditRest").onclick = () => { const v = prompt("Pausenzeit in Sekunden:", it.rest); if (v!==null){ it.rest = clamp(parseInt(v)||45, 5, 600); render(); } };
+
+  $("#sColor").onchange = e => { it.springColor = e.target.value; it.kg = +e.target.selectedOptions[0].dataset.kg; render(); };
+  $("#sKg").onchange = e => { it.kg = clamp(parseFloat(e.target.value)||0, 0, 200); };
+  $("#sTime").onchange = e => { it.time = clamp(parseInt(e.target.value)||10, 1, 600); };
+
+  if (s.phase === "idle"){
+    $("#btnGo").onclick = () => { it.time = clamp(parseInt($("#sTime").value)||10, 1, 600); startTimer(it.time, "work"); };
+  } else if (s.phase === "work"){
+    $("#btnFinish").onclick = finishSet;
+    $("#btnPlus10").onclick = () => { s.remaining += 10; tickDisplay(); };
+    $("#btnResetT").onclick = () => startTimer(it.time, "work");
+  } else {
+    $("#btnSkipRest").onclick = () => setPhase("idle");
+    $("#btnRestPlus").onclick = () => { s.remaining += 15; tickDisplay(); };
+  }
+}
+
+function sessionLogTable(){
+  let rows = "";
+  session.items.forEach((it,i)=>{
+    it.done.forEach((d,j)=>{
+      rows += `<tr><td>${i===session.idx ? "" : ""}${esc(it.name)}</td><td>Satz ${j+1}</td><td><span class="dot" style="background:${colorById(d.springColor).hex}"></span>${colorById(d.springColor).name}</td><td class="kbd">${d.kg} kg</td><td class="kbd">${d.time}s</td><td class="kbd">${d.reps||"—"}</td></tr>`;
+    });
+  });
+  if (!rows) return `<div class="muted">Noch keine Sätze abgeschlossen.</div>`;
+  return `<table><tr><th>Übung</th><th>Satz</th><th>Feder</th><th>kg</th><th>Zeit</th><th>Wh</th></tr>${rows}</table>`;
+}
+
+function startTimer(seconds, phase){
+  stopTimer();
+  session.phase = phase;
+  session.remaining = seconds;
+  session.timerEnd = Date.now() + seconds*1000;
+  beep(660, .12);
+  session.timerId = setInterval(()=>{
+    session.remaining = (session.timerEnd - Date.now())/1000;
+    if (session.remaining <= 0){
+      stopTimer();
+      beepEnd();
+      if (session.phase === "work") finishSet();
+      else { session.phase = "idle"; }
+      render();
+    } else tickDisplay();
+  }, 200);
+}
+function stopTimer(){ if (session && session.timerId){ clearInterval(session.timerId); session.timerId = null; } }
+function tickDisplay(){
+  const el = $("#timerDisp");
+  if (el) el.textContent = fmtTime(session.remaining);
+}
+
+function finishSet(){
+  const s = session, it = s.items[s.idx];
+  const kg = clamp(parseFloat($("#sKg") ? $("#sKg").value : it.kg) || 0, 0, 200);
+  const time = it.time;
+  const repsInput = prompt("Wiederholungen (optional, leer lassen für reine Isometrie):", "");
+  const reps = repsInput && repsInput.trim() ? parseInt(repsInput) : 0;
+  it.done.push({ springColor: it.springColor, kg, time, reps });
+  beep(880, .15);
+  if (it.done.length >= it.sets){
+    if (s.idx < s.items.length - 1){
+      s.idx++; s.items[s.idx].phaseHint = true;
+      startTimer(s.items[s.idx - 1].rest, "rest");
+      toast("Übung geschafft! Pause läuft.");
+    } else {
+      finishSession();
+    }
+  } else {
+    startTimer(it.rest, "rest");
+  }
+}
+
+function finishSession(){
+  stopTimer();
+  const s = session;
+  const entries = [];
+  s.items.forEach(it => it.done.forEach(d => entries.push({ exerciseId: it.exerciseId, name: it.name, ...d })));
+  if (entries.length){
+    state.history.unshift({ id: uid(), date: Date.now(), routineId: s.routineId, routineName: s.routineName, entries });
+    save();
+    const doneSets = entries.length;
+    session = null;
+    toast("Training gespeichert! 💪 " + doneSets + " Sätze");
+    tab = "fortschritt";
+  } else {
+    session = null;
+    toast("Keine Sätze – nichts gespeichert.");
+  }
+  render();
+}
+
+/* ================= ÜBUNGEN ================= */
+let editEx = null;
+function renderUebungen(m){
+  const w = document.createElement("div");
+  const formHTML = editEx ? `
+    <div class="card">
+      <h2>${editEx.id ? "Übung bearbeiten" : "Neue Übung"}</h2>
+      <div class="grid2">
+        <div><label>Name</label><input id="eName" value="${esc(editEx.name||"")}" placeholder="z.B. Brustkompression"></div>
+        <div><label>Muskelgruppe</label><input id="eGroup" value="${esc(editEx.group||"")}" placeholder="z.B. Brust"></div>
+        <div><label>Standard-Federfarbe</label>
+          <select id="eColor">${SPRING_COLORS.map(c=>`<option value="${c.id}" data-kg="${c.kg}" ${c.id===editEx.springColor?"selected":""}>${c.name} (~${c.kg} kg)</option>`).join("")}</select></div>
+        <div><label>Standard-Haltezeit (s)</label><input type="number" id="eTime" min="1" max="600" value="${editEx.defaultTime||10}"></div>
+        <div><label>Sätze</label><input type="number" id="eSets" min="1" max="10" value="${editEx.sets||3}"></div>
+        <div><label>Pause (s)</label><input type="number" id="eRest" min="5" max="600" value="${editEx.rest||45}"></div>
+      </div>
+      <div style="margin-top:8px"><label>Notizen / Ausführung</label><textarea id="eNotes" rows="2">${esc(editEx.notes||"")}</textarea></div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn primary" id="eSave">💾 Speichern</button>
+        <button class="btn" id="eCancel">Abbrechen</button>
+      </div>
+    </div>` : "";
+  w.innerHTML = `
+    <h2>Übungen <span class="pill">${state.exercises.length}</span></h2>
+    ${formHTML}
+    <div class="card">
+      <button class="btn primary" id="btnNewEx">+ Neue Übung</button>
+      <div style="margin-top:12px">
+      ${state.exercises.map(ex=>{
+        const col = colorById(ex.springColor);
+        const used = state.routines.some(r=>r.items.some(i=>i.exerciseId===ex.id));
+        return `<div class="list-item">
+          <div><div class="title"><span class="dot" style="background:${col.hex}"></span>${esc(ex.name)}</div>
+          <div class="muted">${esc(ex.group||"")} · ${ex.defaultTime}s · ${ex.sets} Sätze${ex.notes?" · "+esc(ex.notes):""}</div></div>
+          <div class="row" style="gap:6px">
+            <button class="btn small" data-edit="${ex.id}">✎</button>
+            <button class="btn small danger" data-del="${ex.id}" ${used?'title="In Routinen verwendet – Löschen entfernt sie dort ebenfalls"':""}>🗑</button>
+          </div></div>`;
+      }).join("") || '<div class="muted">Noch keine Übungen.</div>'}
+      </div>
+    </div>`;
+  m.appendChild(w);
+
+  $("#btnNewEx").onclick = () => { editEx = { id:null, name:"", group:"", springColor:"gelb", defaultTime:10, sets:3, rest:45, notes:"" }; render(); };
+  if (editEx){
+    $("#eSave").onclick = () => {
+      editEx.name = $("#eName").value.trim();
+      editEx.group = $("#eGroup").value.trim();
+      editEx.springColor = $("#eColor").value;
+      editEx.defaultTime = clamp(parseInt($("#eTime").value)||10, 1, 600);
+      editEx.sets = clamp(parseInt($("#eSets").value)||3, 1, 10);
+      editEx.rest = clamp(parseInt($("#eRest").value)||45, 5, 600);
+      editEx.notes = $("#eNotes").value.trim();
+      if (!editEx.name){ toast("Bitte Namen eingeben"); return; }
+      if (editEx.id){ const i = state.exercises.findIndex(e=>e.id===editEx.id); state.exercises[i] = editEx; }
+      else state.exercises.push({ ...editEx, id: uid() });
+      save(); editEx = null; toast("Übung gespeichert"); render();
+    };
+    $("#eCancel").onclick = () => { editEx = null; render(); };
+  }
+  w.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => { editEx = JSON.parse(JSON.stringify(exerciseById(b.dataset.edit))); render(); });
+  w.querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
+    const ex = exerciseById(b.dataset.del);
+    if (!confirm(`Übung "${ex.name}" wirklich löschen?`)) return;
+    state.exercises = state.exercises.filter(e=>e.id!==b.dataset.del);
+    state.routines.forEach(r => r.items = r.items.filter(i=>i.exerciseId!==b.dataset.del));
+    save(); toast("Übung gelöscht"); render();
+  });
+}
+
+/* ================= ROUTINEN ================= */
+let editRt = null;
+function renderRoutinen(m){
+  const w = document.createElement("div");
+  if (editRt){
+    const r = editRt;
+    w.innerHTML = `
+      <h2>${r.id!=null ? "Routine bearbeiten" : "Neue Routine"}</h2>
+      <div class="card">
+        <div class="grid2">
+          <div><label>Name</label><input id="rName" value="${esc(r.name||"")}" placeholder="z.B. Ganzkörper A"></div>
+          <div><label>Beschreibung</label><input id="rDesc" value="${esc(r.description||"")}" placeholder="z.B. 3× pro Woche"></div>
+        </div>
+        <h3>Übungen in der Routine</h3>
+        <div id="rtItems"></div>
+        <div class="row" style="margin-top:8px">
+          <select id="rAddSel" style="flex:1">
+            ${state.exercises.map(ex=>`<option value="${ex.id}">${esc(ex.name)} (${esc(ex.group||"")})</option>`).join("")}
+          </select>
+          <button class="btn" id="rAdd">+ Hinzufügen</button>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <button class="btn primary" id="rSave">💾 Routine speichern</button>
+          <button class="btn" id="rCancel">Abbrechen</button>
+        </div>
+      </div>`;
+    m.appendChild(w);
+    const renderItems = () => {
+      $("#rtItems").innerHTML = r.items.map((it,i)=>{
+        const ex = exerciseById(it.exerciseId); if (!ex) return "";
+        return `<div class="list-item">
+          <div><div class="title">${esc(ex.name)}</div>
+          <div class="muted">${it.sets} Sätze · ${it.time}s · Pause ${it.rest}s</div></div>
+          <div class="row" style="gap:6px">
+            <label style="margin:0">Sätze</label><input type="number" style="width:58px" min="1" max="10" value="${it.sets}" data-f="sets" data-i="${i}">
+            <label style="margin:0">Zeit</label><input type="number" style="width:64px" min="1" max="600" value="${it.time}" data-f="time" data-i="${i}">
+            <label style="margin:0">Pause</label><input type="number" style="width:64px" min="5" max="600" value="${it.rest}" data-f="rest" data-i="${i}">
+            <button class="btn small" data-up="${i}" ${i===0?"disabled":""}>▲</button>
+            <button class="btn small" data-down="${i}" ${i===r.items.length-1?"disabled":""}>▼</button>
+            <button class="btn small danger" data-rm="${i}">✕</button>
+          </div></div>`;
+      }).join("") || '<div class="muted">Noch keine Übungen – unten hinzufügen.</div>';
+      $("#rtItems").querySelectorAll("input").forEach(inp => inp.onchange = () => {
+        const i = +inp.dataset.i;
+        r.items[i][inp.dataset.f] = clamp(parseInt(inp.value)||1, inp.dataset.f==="rest"?5:1, 600);
+        renderItems();
+      });
+      $("#rtItems").querySelectorAll("[data-up]").forEach(b=>b.onclick=()=>{ const i=+b.dataset.up; [r.items[i-1],r.items[i]]=[r.items[i],r.items[i-1]]; renderItems(); });
+      $("#rtItems").querySelectorAll("[data-down]").forEach(b=>b.onclick=()=>{ const i=+b.dataset.down; [r.items[i+1],r.items[i]]=[r.items[i],r.items[i+1]]; renderItems(); });
+      $("#rtItems").querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{ r.items.splice(+b.dataset.rm,1); renderItems(); });
+    };
+    renderItems();
+    $("#rAdd").onclick = () => {
+      const id = $("#rAddSel").value;
+      const ex = exerciseById(id);
+      if (r.items.some(i=>i.exerciseId===id)){ toast("Übung ist schon drin"); return; }
+      r.items.push({ exerciseId:id, sets: ex.sets||3, time: ex.defaultTime||10, reps:0, rest: ex.rest||45 });
+      renderItems();
+    };
+    $("#rSave").onclick = () => {
+      r.name = $("#rName").value.trim();
+      r.description = $("#rDesc").value.trim();
+      if (!r.name){ toast("Bitte Namen eingeben"); return; }
+      if (!r.items.length){ toast("Bitte mindestens eine Übung hinzufügen"); return; }
+      if (r.id != null){ const i = state.routines.findIndex(x=>x.id===r.id); state.routines[i] = r; }
+      else state.routines.push({ ...r, id: uid() });
+      save(); editRt = null; toast("Routine gespeichert"); render();
+    };
+    $("#rCancel").onclick = () => { editRt = null; render(); };
+    return;
+  }
+
+  w.innerHTML = `
+    <h2>Routinen <span class="pill">${state.routines.length}</span></h2>
+    <div class="card">
+      <div class="row">
+        <button class="btn primary" id="btnNewRt">+ Neue Routine</button>
+        <button class="btn" id="btnNewGK">🧍 Ganzkörper-Vorlage erstellen</button>
+      </div>
+      <div class="muted" style="margin-top:8px">Die Ganzkörper-Vorlage füllt eine neue Routine automatisch mit Übungen für Brust, Rücken, Schultern, Arme, Bauch und Beine.</div>
+    </div>
+    <div class="card">
+    ${state.routines.map((r,i)=>{
+      const totalMin = Math.round(r.items.reduce((a,it)=>a + it.sets*(it.time + it.rest),0)/60);
+      return `<div class="list-item">
+        <div><div class="title">${esc(r.name)}</div>
+        <div class="muted">${r.items.length} Übungen · ~${totalMin} Min${r.description?" · "+esc(r.description):""}</div></div>
+        <div class="row" style="gap:6px">
+          <button class="btn small primary" data-go="${i}">▶</button>
+          <button class="btn small" data-edit="${r.id}">✎</button>
+          <button class="btn small" data-dup="${r.id}">⧉</button>
+          <button class="btn small danger" data-del="${r.id}">🗑</button>
+        </div></div>`;
+    }).join("") || '<div class="muted">Noch keine Routinen.</div>'}
+    </div>`;
+  m.appendChild(w);
+
+  $("#btnNewRt").onclick = () => { editRt = { id:null, name:"", description:"", items:[] }; render(); };
+  $("#btnNewGK").onclick = () => {
+    const groups = ["Brust","Rücken","Schultern","Arme","Bauch","Beine","Waden"];
+    const items = [];
+    groups.forEach(g => {
+      const ex = state.exercises.find(e => (e.group||"") === g);
+      if (ex) items.push({ exerciseId: ex.id, sets: ex.sets||3, time: ex.defaultTime||10, reps:0, rest: ex.rest||45 });
+    });
+    if (!items.length){ toast("Bitte erst Übungen anlegen"); return; }
+    editRt = { id:null, name:"Mein Ganzkörpertraining", description:"Eigene Ganzkörper-Routine", items };
+    toast("Ganzkörper-Vorlage erstellt – jetzt anpassen und speichern");
+    render();
+  };
+  w.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { startSession(state.routines[+b.dataset.go]); });
+  w.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => { editRt = JSON.parse(JSON.stringify(routineById(b.dataset.edit))); render(); });
+  w.querySelectorAll("[data-dup]").forEach(b => b.onclick = () => {
+    const r = JSON.parse(JSON.stringify(routineById(b.dataset.dup)));
+    r.id = null; r.name += " (Kopie)"; editRt = r; render();
+  });
+  w.querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
+    const r = routineById(b.dataset.del);
+    if (!confirm(`Routine "${r.name}" löschen?`)) return;
+    state.routines = state.routines.filter(x=>x.id!==b.dataset.del);
+    DAYS.forEach(d => { if (state.plan[d] !== null){ const idx = state.routines.findIndex(x=>x.id===state.plan[d]); if (idx<0) state.plan[d] = null; } });
+    save(); toast("Routine gelöscht"); render();
+  });
+}
+
+/* ================= TRAININGSPLAN ================= */
+function renderPlan(m){
+  const w = document.createElement("div");
+  const trainedDays = DAYS.filter(d => state.plan[d] !== null).length;
+  w.innerHTML = `
+    <h2>Wochenplan</h2>
+    <div class="card">
+      <div class="muted" style="margin-bottom:10px">${trainedDays} Trainingstage pro Woche geplant. Jeder Tag kann eine Routine oder Ruhetag sein.</div>
+      ${DAYS.map(d=>{
+        const v = state.plan[d];
+        return `<div class="list-item">
+          <div style="min-width:110px"><div class="title">${DAY_NAMES[d]}</div></div>
+          <select data-day="${d}" style="flex:1">
+            <option value="none" ${v===null?"selected":""}>😴 Ruhetag</option>
+            ${state.routines.map((r,i)=>`<option value="${i}" ${v===i?"selected":""}>${esc(r.name)}</option>`).join("")}
+          </select>
+        </div>`;
+      }).join("")}
+    </div>
+    <div class="card"><h3>Wochenübersicht</h3>
+      ${DAYS.map(d=>{
+        const v = state.plan[d];
+        return `<div style="display:flex; justify-content:space-between; padding:4px 0; border-bottom:1px solid var(--line)">
+          <span>${DAY_NAMES[d]}</span><span class="muted">${v===null?"—":esc(routineName(v))}</span></div>`;
+      }).join("")}
+    </div>`;
+  m.appendChild(w);
+  w.querySelectorAll("[data-day]").forEach(sel => sel.onchange = () => {
+    state.plan[sel.dataset.day] = sel.value === "none" ? null : +sel.value;
+    save(); toast("Plan aktualisiert");
+  });
+}
+
+/* ================= FORTSCHRITT ================= */
+let chartEx = null;
+function renderFortschritt(m){
+  const w = document.createElement("div");
+  const totalSessions = state.history.length;
+  const totalSets = state.history.reduce((a,s)=>a+s.entries.length,0);
+  const totalMin = Math.round(state.history.reduce((a,s)=>{
+    return a + s.entries.reduce((b,e)=>b + (e.time||0), 0);
+  },0)/60);
+  const thisWeek = state.history.filter(s => Date.now() - s.date < 7*864e5).length;
+
+  const chartExId = chartEx || (state.exercises[0] ? state.exercises[0].id : null);
+  let chartHTML = '<div class="muted">Keine Übungen vorhanden.</div>';
+  if (chartExId){
+    const ex = exerciseById(chartExId);
+    const pts = [];
+    [...state.history].reverse().forEach(s => s.entries.forEach(e => { if (e.exerciseId === chartExId) pts.push({ date:s.date, kg:e.kg, time:e.time }); }));
+    if (pts.length >= 2){
+      const metric = "kg";
+      const vals = pts.map(p=>p[metric]);
+      const max = Math.max(...vals), min = Math.min(...vals);
+      const W = 320, H = 120, pad = 18;
+      const px = i => pad + i*(W-2*pad)/(pts.length-1);
+      const py = v => H - pad - (v-min)*(H-2*pad)/((max-min)||1);
+      const line = pts.map((p,i)=>`${px(i)},${py(p[metric])}`).join(" ");
+      const area = `${pad},${H-pad} ` + line + ` ${px(pts.length-1)},${H-pad}`;
+      chartHTML = `
+        <div class="muted">${esc(ex.name)} – kg pro Satz (${pts.length} Werte)</div>
+        <svg viewBox="0 0 ${W} ${H}" style="width:100%; margin-top:6px">
+          <polygon points="${area}" fill="rgba(255,176,32,.15)"/>
+          <polyline points="${line}" fill="none" stroke="#ffb020" stroke-width="2.5" stroke-linejoin="round"/>
+          ${pts.map((p,i)=>`<circle cx="${px(i)}" cy="${py(p[metric])}" r="3" fill="#ffb020"/>`).join("")}
+        </svg>
+        <div class="muted">Min ${min} kg · Max ${max} kg · Ø ${(vals.reduce((a,b)=>a+b,0)/vals.length).toFixed(1)} kg</div>`;
+    } else {
+      chartHTML = `<div class="muted">Für einen Diagramm mindestens 2 Sätze von „${esc(ex?ex.name:"")}“ absolvieren.</div>`;
+    }
+  }
+
+  w.innerHTML = `
+    <h2>Fortschritt</h2>
+    <div class="card grid2" style="text-align:center">
+      <div><div style="font-size:1.8rem; font-weight:800">${totalSessions}</div><div class="muted">Trainings</div></div>
+      <div><div style="font-size:1.8rem; font-weight:800">${totalSets}</div><div class="muted">Sätze total</div></div>
+      <div><div style="font-size:1.8rem; font-weight:800">${thisWeek}</div><div class="muted">Diese Woche</div></div>
+      <div><div style="font-size:1.8rem; font-weight:800">${totalMin}</div><div class="muted">Minuten gehalten</div></div>
+    </div>
+    <div class="card">
+      <h3>Verlauf pro Übung</h3>
+      <select id="chartSel">${state.exercises.map(ex=>`<option value="${ex.id}" ${ex.id===chartExId?"selected":""}>${esc(ex.name)}</option>`).join("")}</select>
+      <div style="margin-top:10px">${chartHTML}</div>
+    </div>
+    <div class="card"><h3>Trainingsverlauf</h3>
+      ${state.history.map(s=>`
+        <div class="list-item" style="flex-direction:column; align-items:stretch">
+          <div class="row"><div class="title">${esc(s.routineName)}</div><div class="flexgrow"></div><span class="pill">${fmtDate(s.date)}</span></div>
+          <table style="margin-top:8px">
+            <tr><th>Übung</th><th>Feder</th><th>kg</th><th>Zeit</th><th>Wh</th></tr>
+            ${s.entries.map(e=>`<tr><td>${esc(e.name)}</td><td><span class="dot" style="background:${colorById(e.springColor).hex}"></span>${colorById(e.springColor).name}</td><td class="kbd">${e.kg}</td><td class="kbd">${e.time}s</td><td class="kbd">${e.reps||"—"}</td></tr>`).join("")}
+          </table>
+        </div>`).join("") || '<div class="muted">Noch keine Trainings gespeichert. Starte dein erstes Training! 💪</div>'}
+    </div>`;
+  m.appendChild(w);
+  const sel = $("#chartSel");
+  if (sel) sel.onchange = () => { chartEx = sel.value; render(); };
+}
+
+/* ================= DATEN ================= */
+function renderDaten(m){
+  const w = document.createElement("div");
+  w.innerHTML = `
+    <h2>Daten & Einstellungen</h2>
+    <div class="card">
+      <h3>Einstellungen</h3>
+      <div class="list-item">
+        <div><div class="title">🔊 Signalton</div><div class="muted">Ton am Ende von Haltezeit und Pause</div></div>
+        <button class="btn small" id="tglSound">${state.settings.sound ? "AN" : "AUS"}</button>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Sicherung</h3>
+      <div class="muted" style="margin-bottom:8px">Alle Daten liegen lokal in diesem Browser. Exportiere regelmäßig ein Backup.</div>
+      <div class="row">
+        <button class="btn primary" id="btnExport">⬇ Exportieren (JSON)</button>
+        <button class="btn" id="btnImport">⬆ Importieren</button>
+        <input type="file" id="fileImport" accept=".json" class="hidden">
+      </div>
+    </div>
+    <div class="card">
+      <h3>Federfarben-Anpassung</h3>
+      <div class="muted" style="margin-bottom:8px">Passe die kg-Werte deiner Federn an.</div>
+      ${SPRING_COLORS.map((c,i)=>`<div class="row" style="margin-bottom:6px">
+        <span class="dot" style="background:${c.hex}"></span><span style="min-width:150px">${c.name}</span>
+        <input type="number" style="width:80px" min="0" max="200" value="${c.kg}" data-spring="${i}"> <span class="muted">kg</span>
+      </div>`).join("")}
+    </div>
+    <div class="card">
+      <h3>Zurücksetzen</h3>
+      <button class="btn danger" id="btnReset">🗑 Alle Daten löschen</button>
+    </div>`;
+  m.appendChild(w);
+  $("#tglSound").onclick = () => { state.settings.sound = !state.settings.sound; save(); render(); };
+  $("#btnExport").onclick = () => { download("bullworker-backup-" + new Date().toISOString().slice(0,10) + ".json", JSON.stringify(state, null, 2)); toast("Export gestartet"); };
+  $("#btnImport").onclick = () => $("#fileImport").click();
+  $("#fileImport").onchange = e => {
+    const f = e.target.files[0]; if (!f) return;
+    const rd = new FileReader();
+    rd.onload = () => {
+      try {
+        const data = JSON.parse(rd.result);
+        if (!data.exercises || !data.routines) throw new Error();
+        state = data; save(); toast("Import erfolgreich"); render();
+      } catch(err){ toast("Ungültige Datei"); }
+    };
+    rd.readAsText(f);
+  };
+  w.querySelectorAll("[data-spring]").forEach(inp => inp.onchange = () => {
+    SPRING_COLORS[+inp.dataset.spring].kg = clamp(+inp.value||0, 0, 200);
+    save(); toast("Federwert gespeichert");
+  });
+  $("#btnReset").onclick = () => {
+    if (!confirm("Wirklich ALLE Übungen, Routinen, Pläne und Fortschritte löschen?")) return;
+    if (!confirm("Letzte Chance – wirklich alles löschen?")) return;
+    localStorage.removeItem(STORE_KEY);
+    state = seedState(); save(); toast("Alles zurückgesetzt"); render();
+  };
+}
+
+render();
+</script>
+</body>
+</html>
