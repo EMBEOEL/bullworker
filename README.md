@@ -18,4 +18,14 @@ Trainingsapp für den Bullworker – eine einzige Datei (`index.html`), läuft o
 
 Einfach `index.html` herunterladen und im Browser öffnen – oder über GitHub Pages hosten.
 
+## 📱 Als Android-App installieren (PWA)
+
+Die App ist eine installierbare Progressive Web App:
+
+1. GitHub Pages aktivieren (Settings → Pages → Branch `main`)
+2. `https://<nutzer>.github.io/bullworker/` in Chrome auf dem Android-Handy öffnen
+3. Auf den Button **„📲 App installieren"** tippen (oder Chrome-Menü → *Zum Startbildschirm*)
+
+Danach startet die App wie eine normale App aus dem Startbildschirm – **vollständig offline**, mit eigenem Icon und Fenster ohne Browser-Leiste. Alle Daten bleiben lokal auf dem Gerät.
+
 *Zum Sichern der Daten (z. B. beim Gerätewechsel) vorher unter „Daten" exportieren.*
