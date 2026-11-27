@@ -342,13 +342,14 @@ function renderSession(m){
       it.time = clamp(parseInt($("#sTime").value)||10, 1, 600);
       it.reps = clamp(parseInt($("#sReps").value)||0, 0, 100);
       startTimer(it.time, "work");
+      render();
     };
   } else if (s.phase === "work"){
     $("#btnFinish").onclick = finishSet;
     $("#btnPlus10").onclick = () => { s.remaining += 10; tickDisplay(); };
     $("#btnResetT").onclick = () => startTimer(it.time, "work");
   } else {
-    $("#btnSkipRest").onclick = () => { stopTimer(); afterRest(); };
+    $("#btnSkipRest").onclick = () => { stopTimer(); afterRest(); render(); };
     $("#btnRestPlus").onclick = () => { s.remaining += 15; tickDisplay(); };
   }
 }
@@ -403,6 +404,7 @@ function afterRest(){
   } else {
     startTimer(it.time, "work");
   }
+  render();
 }
 
 function finishSet(){
@@ -420,10 +422,12 @@ function finishSet(){
       toast("Übung geschafft! Pause läuft.");
     } else {
       finishSession();
+      return;
     }
   } else {
     startTimer(it.rest, "rest");
   }
+  render();
 }
 
 function finishSession(){
