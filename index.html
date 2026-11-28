@@ -81,7 +81,7 @@ hr.sep{border:none; border-top:1px solid var(--line); margin:12px 0}
 </head>
 <body>
 <header>
-  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.5</span><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
+  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.6</span><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
   <nav id="nav"></nav>
 </header>
 <main id="main"></main>
@@ -94,7 +94,7 @@ const $ = s => document.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const APP_VERSION = "1.5";
+const APP_VERSION = "1.6";
 const verPill = document.getElementById("verPill"); if (verPill) verPill.textContent = "v" + APP_VERSION;
 function fmtTime(sec){ sec = Math.max(0, Math.round(sec)); const m = Math.floor(sec/60), s = sec%60; return m + ":" + String(s).padStart(2,"0"); }
 function fmtDate(ts){ const d = new Date(ts); return d.toLocaleDateString("de-DE",{weekday:"short", day:"2-digit", month:"2-digit", year:"numeric"}) + " · " + d.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}); }
@@ -261,10 +261,11 @@ function renderStart(m){
   const todayKey = DAYS[(new Date().getDay() + 6) % 7];
   const pickCard = dayPick ? `
     <div class="card" style="border-color:var(--acc)">
-      <h3>${DAY_NAMES[dayPick]}: Was trainieren?</h3>
-      <div class="row">
-        ${state.routines.map(r=>`<button class="btn" data-setday="${r.id}">${esc(r.name)}</button>`).join("")}
-        <button class="btn danger" data-setday="none">😴 Ruhetag</button>
+      <h3>${DAY_NAMES[dayPick]}: Training oder Ruhetag?</h3>
+      <div class="row" style="flex-wrap:wrap">
+        ${state.routines.map(r=>`<button class="btn" data-setday="${r.id}">💪 ${esc(r.name)}</button>`).join("")}
+        <button class="btn" data-setday="rest">😴 Ruhetag</button>
+        <button class="btn" data-setday="none">✕ Frei (unplannt)</button>
         <button class="btn small" data-cancelpick>Abbrechen</button>
       </div>
       ${state.routines.length ? "" : '<div class="muted" style="margin-top:8px">Noch keine Trainingspläne vorhanden – erstelle deinen ersten Plan im Tab „Trainingspläne“.</div>'}
@@ -276,15 +277,16 @@ function renderStart(m){
       <h3>Diese Woche</h3>
       ${DAYS.map(d=>{
         const v = state.plan[d];
-        const r = v ? routineById(v) : null;
+        const r = v && v !== "rest" ? routineById(v) : null;
+        const isRest = v === "rest";
         const today = d === todayKey;
         return `<div class="list-item" data-day="${d}" style="cursor:pointer;${today?"border-color:var(--acc);":""}">
           <div style="min-width:52px"><b>${d.toUpperCase()}</b>${today?' <span class="pill">heute</span>':""}</div>
-          <div class="flexgrow ${r?"":"muted"}">${r ? esc(r.name) : "Ruhetag / frei"}</div>
-          <button class="btn small" data-pick="${d}">${r ? "ändern" : "festlegen"}</button>
+          <div class="flexgrow ${r?"":"muted"}">${r ? "💪 " + esc(r.name) : (isRest ? "😴 Ruhetag" : "frei")}</div>
+          <button class="btn small" data-pick="${d}">${r || isRest ? "ändern" : "festlegen"}</button>
         </div>`;
       }).join("")}
-      <div class="muted" style="margin-top:8px">Tippe auf einen Tag, um den Trainingsplan festzulegen – tippe auf einen geplanten Tag, um direkt zu starten.</div>
+      <div class="muted" style="margin-top:8px">Tippe auf „festlegen/ändern", um pro Tag Training oder Ruhetag zu wählen – tippe auf einen geplanten Tag, um direkt zu starten.</div>
     </div>
     <div class="card">
       <h3>Trainingspläne starten</h3>
@@ -311,14 +313,14 @@ function renderStart(m){
   w.querySelectorAll("[data-setday]").forEach(b => b.onclick = () => {
     state.plan[dayPick] = b.dataset.setday === "none" ? null : b.dataset.setday;
     save(); dayPick = null;
-    toast(b.dataset.setday === "none" ? "Ruhetag gespeichert" : "Plan gespeichert");
+    toast(b.dataset.setday === "rest" ? "Ruhetag gespeichert" : (b.dataset.setday === "none" ? "Tag freigegeben" : "Plan gespeichert"));
     render();
   });
   w.querySelectorAll("[data-cancelpick]").forEach(b => b.onclick = () => { dayPick = null; render(); });
   w.querySelectorAll("[data-day]").forEach(row => row.onclick = (e) => {
     if (e.target.closest("button")) return;
     const d = row.dataset.day, v = state.plan[d];
-    const r = v ? routineById(v) : null;
+    const r = v && v !== "rest" ? routineById(v) : null;
     if (r) { if (confirm(`"${r.name}" an ${DAY_NAMES[d]} starten?`)) startSession(r); }
     else { dayPick = d; render(); }
   });
