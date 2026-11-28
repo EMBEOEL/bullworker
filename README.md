@@ -10,8 +10,9 @@ Trainingsapp für den Bullworker – eine einzige Datei (`index.html`), läuft o
 - **Letzte Werte übernehmen**: Federfarbe, kg, Zeit und Wiederholungen vom letzten Training werden automatisch vorbelegt
 - **Fortschritt speichern**: Trainingsprotokoll, Statistiken und Kurvendiagramm pro Übung
 - **Eigene Übungen** erstellen (Muskelgruppe, Federfarbe, Standardwerte, Notizen)
-- **Eigene Routinen** zusammenstellen (inkl. Ganzkörper-Vorlage per Klick)
-- **Trainingsplan** für die Woche (Routine oder Ruhetag pro Tag)
+- **Eigene Trainingspläne** zusammenstellen (inkl. Ganzkörper-Vorlage per Klick) – keine vorinstallierten Pläne
+- **Startmenü** beim Öffnen: Woche (Mo–So) mit geplanten Plänen, letzte Trainings und Schnellstart aller eigenen Trainingspläne
+- **Satzmarkierungen & Übersicht** während des Trainings: Satzzahl pro Übung, erledigte Sätze mit ✓
 - **Backup**: JSON-Export/Import
 
 ## Nutzung

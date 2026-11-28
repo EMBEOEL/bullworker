@@ -77,7 +77,7 @@ hr.sep{border:none; border-top:1px solid var(--line); margin:12px 0}
 </head>
 <body>
 <header>
-  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.1</span><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
+  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.2</span><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
   <nav id="nav"></nav>
 </header>
 <main id="main"></main>
@@ -90,7 +90,7 @@ const $ = s => document.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const APP_VERSION = "1.1";
+const APP_VERSION = "1.2";
 const verPill = document.getElementById("verPill"); if (verPill) verPill.textContent = "v" + APP_VERSION;
 function fmtTime(sec){ sec = Math.max(0, Math.round(sec)); const m = Math.floor(sec/60), s = sec%60; return m + ":" + String(s).padStart(2,"0"); }
 function fmtDate(ts){ const d = new Date(ts); return d.toLocaleDateString("de-DE",{weekday:"short", day:"2-digit", month:"2-digit", year:"numeric"}) + " · " + d.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}); }
@@ -131,22 +131,11 @@ function defaultExercises(){
   ];
 }
 
-function defaultRoutine(ex){
-  const by = n => ex.find(e => e.name === n);
-  const I = (name, sets, time) => { const e = by(name); return { exerciseId: e.id, sets, time, reps: 0, rest: e.rest }; };
-  return [{
-    id: uid(), name: "Ganzkörper A", description: "Vollständiges Ganzkörper-Training mit dem Bullworker",
-    items: [ I("Brustkompression",3,10), I("Rückenzug",3,10), I("Schulterdruck",3,10),
-             I("Bizeps-Curl",3,8), I("Trizepsdruck",3,8), I("Bauchpressen",3,10),
-             I("Beinpresse",3,12), I("Wadendruck",2,12) ]
-  }];
-}
-
-function blankPlan(){ const p = {}; DAYS.forEach(d => p[d] = null); p.mo = 0; p.mi = 0; p.fr = 0; return p; }
+function blankPlan(){ const p = {}; DAYS.forEach(d => p[d] = null); return p; }
 
 function seedState(){
   const ex = defaultExercises();
-  return { exercises: ex, routines: defaultRoutine(ex), plan: blankPlan(), history: [], settings: { sound: true } };
+  return { exercises: ex, routines: [], plan: blankPlan(), history: [], settings: { sound: true } };
 }
 
 let state;
@@ -158,6 +147,13 @@ if (!state.migratedAuto){
   state.exercises.forEach(e => { e.rest = 30; if (!e.defaultReps) e.defaultReps = 5; });
   state.routines.forEach(r => r.items.forEach(i => { i.rest = 30; if (!i.reps) i.reps = 5; }));
   state.migratedAuto = true;
+  save();
+}
+
+if (!state.migratedV2){
+  DAYS.forEach(d => { const v = state.plan[d]; if (typeof v === "number") state.plan[d] = state.routines[v] ? state.routines[v].id : null; });
+  state.routines = state.routines.filter(r => r.name !== "Ganzkörper A");
+  state.migratedV2 = true;
   save();
 }
 
@@ -205,58 +201,96 @@ document.addEventListener("pointerdown", () => {
 
 /* ================= Navigation ================= */
 const TABS = [
-  ["train","Trainieren"], ["uebungen","Übungen"], ["routinen","Routinen"],
-  ["plan","Trainingsplan"], ["fortschritt","Fortschritt"], ["daten","Daten"]
+  ["start","Start"], ["uebungen","Übungen"], ["routinen","Trainingspläne"],
+  ["fortschritt","Fortschritt"], ["daten","Daten"]
 ];
-let tab = "train";
+let tab = "start";
+let dayPick = null;
 function renderNav(){
   $("#nav").innerHTML = TABS.map(([id, label]) =>
     `<button data-t="${id}" class="${tab===id?"active":""}">${label}</button>`).join("");
   $("#nav").querySelectorAll("button").forEach(b => b.onclick = () => { tab = b.dataset.t; render(); });
 }
 
-function render(){ renderNav(); const m = $("#main"); m.innerHTML = ""; ({train:renderTrain, uebungen:renderUebungen, routinen:renderRoutinen, plan:renderPlan, fortschritt:renderFortschritt, daten:renderDaten})[tab](m); }
+function render(){ renderNav(); const m = $("#main"); m.innerHTML = ""; ({start:renderStart, uebungen:renderUebungen, routinen:renderRoutinen, fortschritt:renderFortschritt, daten:renderDaten})[tab](m); }
 
 /* ================= TRAINIEREN ================= */
 let session = null;
 
-function renderTrain(m){
+function renderStart(m){
   if (session){ renderSession(m); return; }
-  const c = document.createElement("div");
-  c.innerHTML = `
-    <h2>Training starten</h2>
-    <div class="card">
-      <label>Routine wählen</label>
-      <select id="pickRoutine">
-        ${state.routines.map((r,i)=>`<option value="${i}">${esc(r.name)} (${r.items.length} Übungen)</option>`).join("")}
-      </select>
-      <div id="routinePreview" class="muted" style="margin-top:10px"></div>
-      <div class="row" style="margin-top:12px">
-        <button class="btn primary" id="btnStart">▶ Training starten</button>
+  const w = document.createElement("div");
+  const todayKey = DAYS[(new Date().getDay() + 6) % 7];
+  const pickCard = dayPick ? `
+    <div class="card" style="border-color:var(--acc)">
+      <h3>${DAY_NAMES[dayPick]}: Was trainieren?</h3>
+      <div class="row">
+        ${state.routines.map(r=>`<button class="btn" data-setday="${r.id}">${esc(r.name)}</button>`).join("")}
+        <button class="btn danger" data-setday="none">😴 Ruhetag</button>
+        <button class="btn small" data-cancelpick>Abbrechen</button>
       </div>
+      ${state.routines.length ? "" : '<div class="muted" style="margin-top:8px">Noch keine Trainingspläne vorhanden – erstelle deinen ersten Plan im Tab „Trainingspläne“.</div>'}
+    </div>` : "";
+  w.innerHTML = `
+    ${pickCard}
+    <h2>Willkommen 👋</h2>
+    <div class="card">
+      <h3>Diese Woche</h3>
+      ${DAYS.map(d=>{
+        const v = state.plan[d];
+        const r = v ? routineById(v) : null;
+        const today = d === todayKey;
+        return `<div class="list-item" data-day="${d}" style="cursor:pointer;${today?"border-color:var(--acc);":""}">
+          <div style="min-width:52px"><b>${d.toUpperCase()}</b>${today?' <span class="pill">heute</span>':""}</div>
+          <div class="flexgrow ${r?"":"muted"}">${r ? esc(r.name) : "Ruhetag / frei"}</div>
+          <button class="btn small" data-pick="${d}">${r ? "ändern" : "festlegen"}</button>
+        </div>`;
+      }).join("")}
+      <div class="muted" style="margin-top:8px">Tippe auf einen Tag, um den Trainingsplan festzulegen – tippe auf einen geplanten Tag, um direkt zu starten.</div>
     </div>
     <div class="card">
-      <h3>Heutiger Plan</h3>
-      <div id="todayPlan" class="muted"></div>
+      <h3>Trainingspläne starten</h3>
+      ${state.routines.map(r=>`<div class="list-item">
+        <div><div class="title">${esc(r.name)}</div>
+        <div class="muted">${r.items.length} Übungen · ${r.items.reduce((a,it)=>a+it.sets,0)} Sätze${r.description?" · "+esc(r.description):""}</div></div>
+        <button class="btn small primary" data-go="${r.id}">▶ Start</button></div>`).join("") || '<div class="muted">Noch keine Trainingspläne. Erstelle deinen ersten Plan im Tab „Trainingspläne“.</div>'}
+      <div class="row" style="margin-top:10px"><button class="btn" id="btnToRoutines">Alle Trainingspläne ansehen & verwalten →</button></div>
+    </div>
+    <div class="card">
+      <h3>Letzte Trainings</h3>
+      ${state.history.slice(0,5).map(s=>`<div class="list-item">
+        <div><div class="title">${esc(s.routineName)}</div>
+        <div class="muted">${fmtDate(s.date)} · ${s.entries.length} Sätze · ${s.entries.reduce((a,e)=>a+e.time,0)}s gehalten</div></div>
+      </div>`).join("") || '<div class="muted">Noch keine Trainings – starte jetzt! 💪</div>'}
+      <div class="row" style="margin-top:8px"><button class="btn small" id="btnToFortschritt">Gesamter Fortschritt →</button></div>
     </div>`;
-  m.appendChild(c);
-  const sel = $("#pickRoutine");
-  const preview = () => {
-    const r = state.routines[+sel.value];
-    $("#routinePreview").innerHTML = r ? r.items.map(it => {
-      const ex = exerciseById(it.exerciseId); if (!ex) return "";
-      const col = colorById(it.springColor || ex.springColor);
-      return `<div style="margin:4px 0">• ${esc(ex.name)} – ${it.sets} × ${it.time}s · ${it.reps||0} Wh <span class="dot" style="background:${col.hex}"></span>${col.kg} kg</div>`;
-    }).join("") : "";
-  };
-  sel.onchange = preview; preview();
-  $("#btnStart").onclick = () => startSession(state.routines[+sel.value]);
-  const todayKey = DAYS[(new Date().getDay() + 6) % 7];
-  const tid = state.plan[todayKey];
-  $("#todayPlan").innerHTML = `Heute ist ${DAY_NAMES[todayKey]}: <b>${tid === null ? "Ruhetag 😴" : esc(routineName(tid))}</b>`;
+  m.appendChild(w);
+
+  w.querySelectorAll("[data-pick]").forEach(b => b.onclick = (e) => { e.stopPropagation(); dayPick = b.dataset.pick; render(); });
+  w.querySelectorAll("[data-setday]").forEach(b => b.onclick = () => {
+    state.plan[dayPick] = b.dataset.setday === "none" ? null : b.dataset.setday;
+    save(); dayPick = null;
+    toast(b.dataset.setday === "none" ? "Ruhetag gespeichert" : "Plan gespeichert");
+    render();
+  });
+  w.querySelectorAll("[data-cancelpick]").forEach(b => b.onclick = () => { dayPick = null; render(); });
+  w.querySelectorAll("[data-day]").forEach(row => row.onclick = (e) => {
+    if (e.target.closest("button")) return;
+    const d = row.dataset.day, v = state.plan[d];
+    const r = v ? routineById(v) : null;
+    if (r) { if (confirm(`"${r.name}" an ${DAY_NAMES[d]} starten?`)) startSession(r); }
+    else { dayPick = d; render(); }
+  });
+  w.querySelectorAll("[data-go]").forEach(b => b.onclick = () => {
+    const r = routineById(b.dataset.go);
+    if (r) startSession(r);
+  });
+  $("#btnToRoutines").onclick = () => { tab = "routinen"; render(); };
+  $("#btnToFortschritt").onclick = () => { tab = "fortschritt"; render(); };
 }
 
 function startSession(routine){
+
   const items = routine.items.map(it => {
     const ex = exerciseById(it.exerciseId); if (!ex) return null;
     const last = lastValuesFor(it.exerciseId);
@@ -272,7 +306,7 @@ function startSession(routine){
       done: []
     };
   }).filter(Boolean);
-  if (!items.length){ toast("Routine enthält keine gültigen Übungen"); return; }
+  if (!items.length){ toast("Trainingsplan enthält keine gültigen Übungen"); return; }
   session = { routineId: routine.id, routineName: routine.name, items, idx: 0, phase: "idle", remaining: 0, timerId: null, startedAt: Date.now() };
   render();
 }
@@ -283,9 +317,11 @@ function renderSession(m){
   const totalSets = s.items.reduce((a,i)=>a+i.sets,0);
   const doneSets = s.items.reduce((a,i)=>a+i.done.length,0);
   const pct = Math.round(100*doneSets/totalSets);
-  const dots = it.done.map(()=>`<span class="done"></span>`).join("") +
-    (s.phase !== "idle" ? `<span class="cur"></span>` : "") +
-    Array(Math.max(0, it.sets - it.done.length - (s.phase!=="idle"?1:0))).fill("<span></span>").join("");
+  const setPills = Array.from({length: it.sets}, (_,i) => {
+    if (i < it.done.length) return `<span class="pill" style="background:var(--ok); color:#08130d; border-color:var(--ok)">Satz ${i+1} \u2713</span>`;
+    if (i === it.done.length && s.phase !== "idle") return `<span class="pill" style="border-color:var(--acc); color:var(--acc)">Satz ${i+1} \u25cf</span>`;
+    return `<span class="pill">Satz ${i+1}</span>`;
+  }).join(" ");
 
   let phaseHTML = "";
   if (s.phase === "idle"){
@@ -310,13 +346,17 @@ function renderSession(m){
 
   card.innerHTML = `
     <div class="card">
-      <div class="row"><span class="pill">${esc(s.routineName)}</span><span class="pill">Übung ${s.idx+1}/${s.items.length}</span><span class="pill">${pct}% erledigt</span>
+      <div class="row"><span class="pill">${esc(s.routineName)}</span><span class="pill">Übung ${s.idx+1}/${s.items.length}</span><span class="pill">${doneSets}/${totalSets} Sätze</span>
       <div class="flexgrow"></div><button class="btn small danger" id="btnAbort">Abbrechen</button></div>
       <div class="bar-wrap"><div class="bar" style="width:${pct}%"></div></div>
       <h2 style="margin-top:10px">${esc(it.name)}</h2>
-      <div class="grid4" style="margin-top:8px">
-        <div><label>Federfarbe</label>
-          <select id="sColor">${SPRING_COLORS.map(c=>`<option value="${c.id}" data-kg="${c.kg}" ${c.id===it.springColor?"selected":""}>${c.name}</option>`).join("")}</select></div>
+      <div class="muted" style="margin-top:4px">Sätze gesamt: ${it.sets} \u00b7 erledigt: ${it.done.length}</div>
+      <div style="margin-top:10px"><label>Federfarbe w\u00e4hlen</label>
+        <div class="row" style="margin-top:4px; gap:6px">
+          ${SPRING_COLORS.map(c=>`<button class="btn small" data-spring="${c.id}" style="${c.id===it.springColor?"border-color:#fff; font-weight:700;":""}"><span class="dot" style="background:${c.hex}"></span>${c.kg} kg</button>`).join("")}
+        </div>
+      </div>
+      <div class="grid3" style="margin-top:10px">
         <div><label>Kilo (kg)</label><input type="number" id="sKg" class="big-input" min="0" max="200" step="0.5" value="${it.kg}"></div>
         <div><label>Haltezeit (s)</label><input type="number" id="sTime" class="big-input" min="1" max="600" value="${it.time}"></div>
         <div><label>Wiederholungen</label><input type="number" id="sReps" class="big-input" min="0" max="100" value="${it.reps||0}"></div>
@@ -324,13 +364,23 @@ function renderSession(m){
       ${it.last ? `<div class="muted" style="margin-top:8px">📌 Letztes Mal: ${esc(it.last)}</div>` : ""}
       <hr class="sep">
       ${phaseHTML}
-      <div class="setdots">${dots}</div>
+      <div class="row" style="margin-top:12px; gap:6px; flex-wrap:wrap">${setPills}</div>
       <div class="row" style="margin-top:8px">
         <button class="btn small" id="btnPrev" ${s.idx===0?"disabled":""}>◂ Übung</button>
         <button class="btn small" id="btnNext" ${s.idx===s.items.length-1?"disabled":""}>Übung ▸</button>
         <div class="flexgrow"></div>
         <button class="btn small" id="btnEditRest">⏱ Pause: ${it.rest}s</button>
       </div>
+    </div>
+    <div class="card"><h3>Übungen (${s.items.length})</h3>
+      ${s.items.map((x,i)=>{
+        const doneAll = x.done.length >= x.sets;
+        return `<div class="list-item" style="${i===s.idx?"border-color:var(--acc);":""}${doneAll?"opacity:.6;":""}">
+          <div><div class="title">${esc(x.name)} ${doneAll?"✓":""}</div>
+          <div class="muted">Sätze: ${x.done.length}/${x.sets} · ${x.time}s · ${x.reps||0} Wh</div></div>
+          ${i===s.idx?'<span class="pill" style="border-color:var(--acc); color:var(--acc)">aktuell</span>':""}
+        </div>`;
+      }).join("")}
     </div>
     <div class="card"><h3>Trainingsprotokoll</h3>${sessionLogTable()}</div>`;
   m.appendChild(card);
@@ -341,7 +391,11 @@ function renderSession(m){
   $("#btnNext").onclick = () => { stopTimer(); s.idx = Math.min(s.items.length-1, s.idx+1); s.phase = "idle"; render(); };
   $("#btnEditRest").onclick = () => { const v = prompt("Pausenzeit in Sekunden:", it.rest); if (v!==null){ it.rest = clamp(parseInt(v)||45, 5, 600); render(); } };
 
-  $("#sColor").onchange = e => { it.springColor = e.target.value; it.kg = +e.target.selectedOptions[0].dataset.kg; render(); };
+  card.querySelectorAll("[data-spring]").forEach(b => b.onclick = () => {
+    it.springColor = b.dataset.spring;
+    it.kg = colorById(b.dataset.spring).kg;
+    render();
+  });
   $("#sKg").onchange = e => { it.kg = clamp(parseFloat(e.target.value)||0, 0, 200); };
   $("#sTime").onchange = e => { it.time = clamp(parseInt(e.target.value)||10, 1, 600); };
   $("#sReps").onchange = e => { it.reps = clamp(parseInt(e.target.value)||0, 0, 100); };
@@ -537,13 +591,13 @@ function renderRoutinen(m){
   if (editRt){
     const r = editRt;
     w.innerHTML = `
-      <h2>${r.id!=null ? "Routine bearbeiten" : "Neue Routine"}</h2>
+      <h2>${r.id!=null ? "Trainingsplan bearbeiten" : "Neuer Trainingsplan"}</h2>
       <div class="card">
         <div class="grid2">
           <div><label>Name</label><input id="rName" value="${esc(r.name||"")}" placeholder="z.B. Ganzkörper A"></div>
           <div><label>Beschreibung</label><input id="rDesc" value="${esc(r.description||"")}" placeholder="z.B. 3× pro Woche"></div>
         </div>
-        <h3>Übungen in der Routine</h3>
+        <h3>Übungen im Trainingsplan</h3>
         <div id="rtItems"></div>
         <div class="row" style="margin-top:8px">
           <select id="rAddSel" style="flex:1">
@@ -552,7 +606,7 @@ function renderRoutinen(m){
           <button class="btn" id="rAdd">+ Hinzufügen</button>
         </div>
         <div class="row" style="margin-top:10px">
-          <button class="btn primary" id="rSave">💾 Routine speichern</button>
+          <button class="btn primary" id="rSave">💾 Trainingsplan speichern</button>
           <button class="btn" id="rCancel">Abbrechen</button>
         </div>
       </div>`;
@@ -599,17 +653,17 @@ function renderRoutinen(m){
       if (!r.items.length){ toast("Bitte mindestens eine Übung hinzufügen"); return; }
       if (r.id != null){ const i = state.routines.findIndex(x=>x.id===r.id); state.routines[i] = r; }
       else state.routines.push({ ...r, id: uid() });
-      save(); editRt = null; toast("Routine gespeichert"); render();
+      save(); editRt = null; toast("Trainingsplan gespeichert"); render();
     };
     $("#rCancel").onclick = () => { editRt = null; render(); };
     return;
   }
 
   w.innerHTML = `
-    <h2>Routinen <span class="pill">${state.routines.length}</span></h2>
+    <h2>Trainingspläne <span class="pill">${state.routines.length}</span></h2>
     <div class="card">
       <div class="row">
-        <button class="btn primary" id="btnNewRt">+ Neue Routine</button>
+        <button class="btn primary" id="btnNewRt">+ Neuer Trainingsplan</button>
         <button class="btn" id="btnNewGK">🧍 Ganzkörper-Vorlage erstellen</button>
       </div>
       <div class="muted" style="margin-top:8px">Die Ganzkörper-Vorlage füllt eine neue Routine automatisch mit Übungen für Brust, Rücken, Schultern, Arme, Bauch und Beine.</div>
@@ -626,7 +680,7 @@ function renderRoutinen(m){
           <button class="btn small" data-dup="${r.id}">⧉</button>
           <button class="btn small danger" data-del="${r.id}">🗑</button>
         </div></div>`;
-    }).join("") || '<div class="muted">Noch keine Routinen.</div>'}
+    }).join("") || '<div class="muted">Noch keine Trainingspläne – erstelle deinen eigenen Plan.</div>'}
     </div>`;
   m.appendChild(w);
 
@@ -639,7 +693,7 @@ function renderRoutinen(m){
       if (ex) items.push({ exerciseId: ex.id, sets: ex.sets||3, time: ex.defaultTime||10, reps: ex.defaultReps||5, rest: ex.rest||30 });
     });
     if (!items.length){ toast("Bitte erst Übungen anlegen"); return; }
-    editRt = { id:null, name:"Mein Ganzkörpertraining", description:"Eigene Ganzkörper-Routine", items };
+    editRt = { id:null, name:"Mein Ganzkörpertraining", description:"Mein eigenes Ganzkörpertraining", items };
     toast("Ganzkörper-Vorlage erstellt – jetzt anpassen und speichern");
     render();
   };
@@ -651,43 +705,10 @@ function renderRoutinen(m){
   });
   w.querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
     const r = routineById(b.dataset.del);
-    if (!confirm(`Routine "${r.name}" löschen?`)) return;
+    if (!confirm(`Trainingsplan "${r.name}" löschen?`)) return;
     state.routines = state.routines.filter(x=>x.id!==b.dataset.del);
-    DAYS.forEach(d => { if (state.plan[d] !== null){ const idx = state.routines.findIndex(x=>x.id===state.plan[d]); if (idx<0) state.plan[d] = null; } });
-    save(); toast("Routine gelöscht"); render();
-  });
-}
-
-/* ================= TRAININGSPLAN ================= */
-function renderPlan(m){
-  const w = document.createElement("div");
-  const trainedDays = DAYS.filter(d => state.plan[d] !== null).length;
-  w.innerHTML = `
-    <h2>Wochenplan</h2>
-    <div class="card">
-      <div class="muted" style="margin-bottom:10px">${trainedDays} Trainingstage pro Woche geplant. Jeder Tag kann eine Routine oder Ruhetag sein.</div>
-      ${DAYS.map(d=>{
-        const v = state.plan[d];
-        return `<div class="list-item">
-          <div style="min-width:110px"><div class="title">${DAY_NAMES[d]}</div></div>
-          <select data-day="${d}" style="flex:1">
-            <option value="none" ${v===null?"selected":""}>😴 Ruhetag</option>
-            ${state.routines.map((r,i)=>`<option value="${i}" ${v===i?"selected":""}>${esc(r.name)}</option>`).join("")}
-          </select>
-        </div>`;
-      }).join("")}
-    </div>
-    <div class="card"><h3>Wochenübersicht</h3>
-      ${DAYS.map(d=>{
-        const v = state.plan[d];
-        return `<div style="display:flex; justify-content:space-between; padding:4px 0; border-bottom:1px solid var(--line)">
-          <span>${DAY_NAMES[d]}</span><span class="muted">${v===null?"—":esc(routineName(v))}</span></div>`;
-      }).join("")}
-    </div>`;
-  m.appendChild(w);
-  w.querySelectorAll("[data-day]").forEach(sel => sel.onchange = () => {
-    state.plan[sel.dataset.day] = sel.value === "none" ? null : +sel.value;
-    save(); toast("Plan aktualisiert");
+    DAYS.forEach(d => { if (state.plan[d] === b.dataset.del) state.plan[d] = null; });
+    save(); toast("Trainingsplan gelöscht"); render();
   });
 }
 
