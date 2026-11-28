@@ -9,7 +9,7 @@ Trainingsapp für den Bullworker – eine einzige Datei (`index.html`), läuft o
 - **Trainings-Timer** für isometrisches Halten (+10 s Option) und **Pausentimer** mit Signalton
 - **Letzte Werte übernehmen**: Federfarbe, kg, Zeit und Wiederholungen vom letzten Training werden automatisch vorbelegt
 - **Fortschritt speichern**: Trainingsprotokoll, Statistiken und Kurvendiagramm pro Übung
-- **Eigene Übungen** erstellen (Muskelgruppe, Federfarbe, Standardwerte, Notizen)
+- **Eigene Übungen** erstellen – mit **Bild**, Emoji-Icon und **Beschreibung**; Übungen sind durchsuchbar
 - **Eigene Trainingspläne** zusammenstellen (inkl. Ganzkörper-Vorlage per Klick) – keine vorinstallierten Pläne
 - **Startmenü** beim Öffnen: Woche (Mo–So) mit geplanten Plänen, letzte Trainings und Schnellstart aller eigenen Trainingspläne
 - **Satzmarkierungen & Übersicht** während des Trainings: Satzzahl pro Übung, erledigte Sätze mit ✓
