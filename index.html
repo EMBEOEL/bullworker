@@ -54,6 +54,9 @@ input:focus,select:focus,textarea:focus{outline:none; border-color:var(--acc2)}
 .timercircle{width:190px; height:190px; margin:10px auto; border-radius:50%; display:flex; flex-direction:column; align-items:center; justify-content:center; border:6px solid var(--acc2); background:var(--card2)}
 .timercircle.work{border-color:var(--acc)}
 .timercircle.rest{border-color:var(--rest)}
+.timercircle.urgent{border-color:#ff4d4d; background:rgba(255,68,68,.12); animation:pulse 1s infinite}
+.timercircle.urgent .timertime{color:#ff4d4d}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.035)}}
 .timertime{font-size:2.7rem; font-weight:800; font-variant-numeric:tabular-nums}
 .setdots{display:flex; gap:6px; justify-content:center; margin:8px 0}
 .setdots span{width:12px; height:12px; border-radius:50%; background:var(--line)}
@@ -78,7 +81,7 @@ hr.sep{border:none; border-top:1px solid var(--line); margin:12px 0}
 </head>
 <body>
 <header>
-  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.4</span><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
+  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.5</span><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
   <nav id="nav"></nav>
 </header>
 <main id="main"></main>
@@ -91,7 +94,7 @@ const $ = s => document.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const APP_VERSION = "1.4";
+const APP_VERSION = "1.5";
 const verPill = document.getElementById("verPill"); if (verPill) verPill.textContent = "v" + APP_VERSION;
 function fmtTime(sec){ sec = Math.max(0, Math.round(sec)); const m = Math.floor(sec/60), s = sec%60; return m + ":" + String(s).padStart(2,"0"); }
 function fmtDate(ts){ const d = new Date(ts); return d.toLocaleDateString("de-DE",{weekday:"short", day:"2-digit", month:"2-digit", year:"numeric"}) + " · " + d.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}); }
@@ -218,8 +221,9 @@ function beep(freq, dur, when){
   } catch(e){}
 }
 function beepEnd(){ beep(880, .18, 0); beep(880, .18, .25); beep(1320, .3, .5); }
-function restEndBeep(){ beep(523, .15, 0); beep(784, .28, .18); }
-function goBeep(){ beep(988, .12); }
+function restEndBeep(){ beep(523, .15, 0); beep(659, .15, .16); beep(1046, .35, .32); }
+function goBeep(){ beep(659, .1); beep(988, .16, .12); }
+function restWarnBeep(){ beep(330, .12); }
 document.addEventListener("pointerdown", () => {
   try {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
@@ -387,10 +391,11 @@ function renderSession(m){
     phaseHTML = `
       <div class="timerbox">
         <div class="muted">${s.phase === "work" ? "Satz "+(it.done.length+1)+" von "+it.sets : (it.done.length >= it.sets ? "Weiter mit: "+(s.items[s.idx+1] ? esc(s.items[s.idx+1].name) : "Fertig!") : "Nächster: Satz "+(it.done.length+1)+"/"+it.sets+" · "+(it.reps||0)+" Wh")}</div>
-        <div class="timercircle ${cls}"><div class="timertime" id="timerDisp">${fmtTime(s.remaining)}</div><div class="muted">${label}</div></div>
+        <div class="timercircle ${cls}${s.phase==="rest" && s.remaining<=10 ? " urgent" : ""}"><div class="timertime" id="timerDisp">${fmtTime(s.remaining)}</div><div class="muted">${label}</div></div>
         <div class="row" style="justify-content:center">
           ${s.phase === "work" ? `<button class="btn good" id="btnFinish">✓ Satz erledigt</button><button class="btn" id="btnPlus10">+10 s</button><button class="btn" id="btnPauseT">⏸ Anhalten</button><button class="btn" id="btnResetT">⟲</button>` : `<button class="btn rest" id="btnSkipRest">⏭ Pause überspringen</button><button class="btn" id="btnRestPlus">+15 s</button><button class="btn" id="btnPauseT">⏸ Anhalten</button>`}
         </div>
+        <div class="muted" style="text-align:center; margin-top:4px">${s.phase === "work" ? "⏸ Danach: Pause-Countdown " + it.rest + " s" : "▶ Danach: " + (it.done.length >= it.sets ? (s.items[s.idx+1] ? esc(s.items[s.idx+1].name) + " (" + s.items[s.idx+1].time + " s)" : "Fertig!") : "Satz " + (it.done.length+1) + " von " + it.sets + " (" + it.time + " s)")}</div>
       </div>`;
   }
 
@@ -496,9 +501,9 @@ function sessionLogTable(){
   return `<table><tr><th>Übung</th><th>Satz</th><th>Feder</th><th>kg</th><th>Zeit</th><th>Wh</th></tr>${rows}</table>`;
 }
 
-function runCountdown(){
+function runCountdown(withSound){
   session._lastSec = null;
-  goBeep();
+  if (withSound && session.phase === "work") goBeep();
   session.timerId = setInterval(()=>{
     session.remaining = (session.timerEnd - Date.now())/1000;
     if (session.remaining <= 0){
@@ -515,7 +520,7 @@ function startTimer(seconds, phase){
   session.paused = false;
   session.remaining = seconds;
   session.timerEnd = Date.now() + seconds*1000;
-  runCountdown();
+  runCountdown(true);
 }
 function pauseTimer(){
   if (!session || !session.timerId) return;
@@ -527,7 +532,7 @@ function resumeTimer(){
   if (!session || !session.paused) return;
   session.paused = false;
   session.timerEnd = Date.now() + session.remaining*1000;
-  runCountdown();
+  runCountdown(false);
   render();
 }
 function skipExercise(){
@@ -540,10 +545,13 @@ function stopTimer(){ if (session && session.timerId){ clearInterval(session.tim
 function tickDisplay(){
   const el = $("#timerDisp");
   if (el) el.textContent = fmtTime(session.remaining);
+  const circle = document.querySelector(".timercircle");
+  if (circle) circle.classList.toggle("urgent", session.phase === "rest" && session.remaining <= 10);
   const whole = Math.ceil(session.remaining);
   if (whole !== session._lastSec){
     session._lastSec = whole;
-    if (whole >= 1 && whole <= 3) beep(session.phase === "work" ? 740 : 440, .09);
+    if (session.phase === "rest" && whole >= 1 && whole <= 10) restWarnBeep();
+    else if (whole >= 1 && whole <= 3) beep(session.phase === "work" ? 740 : 440, .09);
   }
 }
 
