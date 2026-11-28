@@ -78,7 +78,7 @@ hr.sep{border:none; border-top:1px solid var(--line); margin:12px 0}
 </head>
 <body>
 <header>
-  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.3</span><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
+  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.4</span><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
   <nav id="nav"></nav>
 </header>
 <main id="main"></main>
@@ -91,7 +91,7 @@ const $ = s => document.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const APP_VERSION = "1.3";
+const APP_VERSION = "1.4";
 const verPill = document.getElementById("verPill"); if (verPill) verPill.textContent = "v" + APP_VERSION;
 function fmtTime(sec){ sec = Math.max(0, Math.round(sec)); const m = Math.floor(sec/60), s = sec%60; return m + ":" + String(s).padStart(2,"0"); }
 function fmtDate(ts){ const d = new Date(ts); return d.toLocaleDateString("de-DE",{weekday:"short", day:"2-digit", month:"2-digit", year:"numeric"}) + " · " + d.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}); }
@@ -159,6 +159,11 @@ if (!state.migratedV3){
   save();
 }
 
+if (!state.profile){
+  state.profile = { sex:"m", height:175, weight:75, age:30 };
+  save();
+}
+
 if (!state.migratedV2){
   DAYS.forEach(d => { const v = state.plan[d]; if (typeof v === "number") state.plan[d] = state.routines[v] ? state.routines[v].id : null; });
   state.routines = state.routines.filter(r => r.name !== "Ganzkörper A");
@@ -180,6 +185,20 @@ function lastValuesFor(exerciseId){
 function exerciseById(id){ return state.exercises.find(e => e.id === id); }
 function routineById(id){ return state.routines.find(r => r.id === id); }
 function routineName(id){ const r = routineById(id); return r ? r.name : "—"; }
+
+/* ================= Kalorien ================= */
+function kcalFor(entries){
+  const p = state.profile || { sex:"m", height:175, weight:75, age:30 };
+  const kg = +p.weight || 75;
+  const cm = +p.height || 175;
+  const years = +p.age || 30;
+  const bmr = (p.sex === "w" ? 10*kg + 6.25*cm - 5*years - 161 : 10*kg + 6.25*cm - 5*years + 5);
+  const hours = entries.reduce((a,e)=>a+(e.time||0), 0) / 3600;
+  return Math.round(bmr/24 * 3.8 * hours);
+}
+function sameDay(a, b){
+  return new Date(a.date).toDateString() === new Date(b.date).toDateString();
+}
 
 /* ================= Sound ================= */
 let audioCtx = null;
@@ -280,7 +299,7 @@ function renderStart(m){
         <div><div class="title">${esc(s.routineName)}</div>
         <div class="muted">${fmtDate(s.date)} · ${s.entries.length} Sätze · ${s.entries.reduce((a,e)=>a+e.time,0)}s gehalten</div></div>
       </div>`).join("") || '<div class="muted">Noch keine Trainings – starte jetzt! 💪</div>'}
-      <div class="row" style="margin-top:8px"><button class="btn small" id="btnToFortschritt">Gesamter Fortschritt →</button></div>
+      <div class="row" style="margin-top:8px"><button class="btn small" id="btnToFortschritt">Fortschritt &amp; Bestleistungen →</button></div>
     </div>`;
   m.appendChild(w);
 
@@ -345,7 +364,17 @@ function renderSession(m){
   }).join(" ");
 
   let phaseHTML = "";
-  if (s.phase === "idle"){
+  if (s.paused){
+    phaseHTML = `
+      <div class="timerbox">
+        <div class="muted">Angehalten</div>
+        <div class="timercircle ${s.phase==="work"?"work":"rest"}"><div class="timertime" >${fmtTime(s.remaining)}</div><div class="muted">${s.phase==="work"?"Übung pausiert":"Pause pausiert"}</div></div>
+        <div class="row" style="justify-content:center">
+          <button class="btn primary" id="btnResumeT">▶ Weiter</button>
+          <button class="btn" id="btnSkipEx2">⏭ Übung überspringen</button>
+        </div>
+      </div>`;
+  } else if (s.phase === "idle"){
     phaseHTML = `
       <div class="timerbox">
         <div class="muted">Satz ${it.done.length+1} von ${it.sets}</div>
@@ -360,15 +389,18 @@ function renderSession(m){
         <div class="muted">${s.phase === "work" ? "Satz "+(it.done.length+1)+" von "+it.sets : (it.done.length >= it.sets ? "Weiter mit: "+(s.items[s.idx+1] ? esc(s.items[s.idx+1].name) : "Fertig!") : "Nächster: Satz "+(it.done.length+1)+"/"+it.sets+" · "+(it.reps||0)+" Wh")}</div>
         <div class="timercircle ${cls}"><div class="timertime" id="timerDisp">${fmtTime(s.remaining)}</div><div class="muted">${label}</div></div>
         <div class="row" style="justify-content:center">
-          ${s.phase === "work" ? `<button class="btn good" id="btnFinish">✓ Satz erledigt</button><button class="btn" id="btnPlus10">+10 s</button><button class="btn" id="btnResetT">⟲</button>` : `<button class="btn rest" id="btnSkipRest">⏭ Pause überspringen</button><button class="btn" id="btnRestPlus">+15 s</button>`}
+          ${s.phase === "work" ? `<button class="btn good" id="btnFinish">✓ Satz erledigt</button><button class="btn" id="btnPlus10">+10 s</button><button class="btn" id="btnPauseT">⏸ Anhalten</button><button class="btn" id="btnResetT">⟲</button>` : `<button class="btn rest" id="btnSkipRest">⏭ Pause überspringen</button><button class="btn" id="btnRestPlus">+15 s</button><button class="btn" id="btnPauseT">⏸ Anhalten</button>`}
         </div>
       </div>`;
   }
 
   card.innerHTML = `
     <div class="card">
-      <div class="row"><span class="pill">${esc(s.routineName)}</span><span class="pill">Übung ${s.idx+1}/${s.items.length}</span><span class="pill">${doneSets}/${totalSets} Sätze</span>
-      <div class="flexgrow"></div><button class="btn small danger" id="btnAbort">Abbrechen</button></div>
+      <div class="row"><span class="pill">${esc(s.routineName)}</span><span class="pill">Übung ${s.idx+1}/${s.items.length}</span><span class="pill">${doneSets}/${totalSets} Sätze</span><span class="pill">≈ ${kcalFor(s.items.flatMap(i=>i.done))} kcal</span>
+      <div class="flexgrow"></div>
+      <button class="btn small good" id="btnEndSave">💾 Beenden & Speichern</button>
+      <button class="btn small" id="btnSkipEx">⏭ Übung überspringen</button>
+      <button class="btn small danger" id="btnAbort">Abbrechen</button></div>
       <div class="bar-wrap"><div class="bar" style="width:${pct}%"></div></div>
       <h2 style="margin-top:10px">${esc(it.name)}</h2>
       <div class="row" style="margin-top:8px; align-items:flex-start">
@@ -413,6 +445,14 @@ function renderSession(m){
 
   const setPhase = p => { s.phase = p; render(); };
   $("#btnAbort").onclick = () => { if (confirm("Training abbrechen? Fortschritt geht verloren, sofern du es nicht speicherst.")) { stopTimer(); session = null; render(); } };
+  $("#btnEndSave").onclick = () => { finishSession(); };
+  $("#btnSkipEx").onclick = () => { skipExercise(); };
+  const pauseBtn = $("#btnPauseT");
+  if (pauseBtn) pauseBtn.onclick = () => { pauseTimer(); };
+  const resumeBtn = $("#btnResumeT");
+  if (resumeBtn) resumeBtn.onclick = () => { resumeTimer(); };
+  const skipEx2 = $("#btnSkipEx2");
+  if (skipEx2) skipEx2.onclick = () => { skipExercise(); };
   $("#btnPrev").onclick = () => { stopTimer(); s.idx = Math.max(0, s.idx-1); s.phase = "idle"; render(); };
   $("#btnNext").onclick = () => { stopTimer(); s.idx = Math.min(s.items.length-1, s.idx+1); s.phase = "idle"; render(); };
   $("#btnEditRest").onclick = () => { const v = prompt("Pausenzeit in Sekunden:", it.rest); if (v!==null){ it.rest = clamp(parseInt(v)||45, 5, 600); render(); } };
@@ -426,7 +466,8 @@ function renderSession(m){
   $("#sTime").onchange = e => { it.time = clamp(parseInt(e.target.value)||10, 1, 600); };
   $("#sReps").onchange = e => { it.reps = clamp(parseInt(e.target.value)||0, 0, 100); };
 
-  if (s.phase === "idle"){
+  if (!s.paused){
+    if (s.phase === "idle"){
     $("#btnGo").onclick = () => {
       it.time = clamp(parseInt($("#sTime").value)||10, 1, 600);
       it.reps = clamp(parseInt($("#sReps").value)||0, 0, 100);
@@ -441,6 +482,7 @@ function renderSession(m){
     $("#btnSkipRest").onclick = () => { stopTimer(); afterRest(); render(); };
     $("#btnRestPlus").onclick = () => { s.timerEnd += 15000; s.remaining = (s.timerEnd - Date.now())/1000; tickDisplay(); };
   }
+  }
 }
 
 function sessionLogTable(){
@@ -454,11 +496,7 @@ function sessionLogTable(){
   return `<table><tr><th>Übung</th><th>Satz</th><th>Feder</th><th>kg</th><th>Zeit</th><th>Wh</th></tr>${rows}</table>`;
 }
 
-function startTimer(seconds, phase){
-  stopTimer();
-  session.phase = phase;
-  session.remaining = seconds;
-  session.timerEnd = Date.now() + seconds*1000;
+function runCountdown(){
   session._lastSec = null;
   goBeep();
   session.timerId = setInterval(()=>{
@@ -470,6 +508,33 @@ function startTimer(seconds, phase){
       render();
     } else tickDisplay();
   }, 200);
+}
+function startTimer(seconds, phase){
+  stopTimer();
+  session.phase = phase;
+  session.paused = false;
+  session.remaining = seconds;
+  session.timerEnd = Date.now() + seconds*1000;
+  runCountdown();
+}
+function pauseTimer(){
+  if (!session || !session.timerId) return;
+  stopTimer();
+  session.paused = true;
+  render();
+}
+function resumeTimer(){
+  if (!session || !session.paused) return;
+  session.paused = false;
+  session.timerEnd = Date.now() + session.remaining*1000;
+  runCountdown();
+  render();
+}
+function skipExercise(){
+  const s = session; if (!s) return;
+  stopTimer();
+  if (s.idx < s.items.length - 1){ s.idx++; s.phase = "idle"; render(); }
+  else finishSession();
 }
 function stopTimer(){ if (session && session.timerId){ clearInterval(session.timerId); session.timerId = null; } }
 function tickDisplay(){
@@ -527,6 +592,13 @@ function finishSession(){
   if (entries.length){
     state.history.unshift({ id: uid(), date: Date.now(), routineId: s.routineId, routineName: s.routineName, entries });
     save();
+    const newest = state.history[0];
+    const other = state.history.slice(1).find(o => sameDay(o, newest));
+    if (other && confirm("Es gibt heute schon ein Training (" + fmtDate(other.date) + "). Zusammenführen?")){
+      other.entries.push(...newest.entries);
+      state.history = state.history.filter(h => h.id !== newest.id);
+      save();
+    }
     const doneSets = entries.length;
     session = null;
     toast("Training gespeichert! 💪 " + doneSets + " Sätze");
@@ -706,6 +778,8 @@ function renderRoutinen(m){
             <label style="margin:0">Pause</label><input type="number" style="width:64px" min="5" max="600" value="${it.rest}" data-f="rest" data-i="${i}">
             <button class="btn small" data-up="${i}" ${i===0?"disabled":""}>▲</button>
             <button class="btn small" data-down="${i}" ${i===r.items.length-1?"disabled":""}>▼</button>
+            <button class="btn small" data-addset="${i}">+ Satz</button>
+            <button class="btn small" data-rmset="${i}" ${it.sets<=1?"disabled":""}>– Satz</button>
             <button class="btn small danger" data-rm="${i}">✕</button>
           </div></div>`;
       }).join("") || '<div class="muted">Noch keine Übungen – unten hinzufügen.</div>';
@@ -729,6 +803,8 @@ function renderRoutinen(m){
       $("#rtItems").querySelectorAll("[data-up]").forEach(b=>b.onclick=()=>{ const i=+b.dataset.up; [r.items[i-1],r.items[i]]=[r.items[i],r.items[i-1]]; renderItems(); });
       $("#rtItems").querySelectorAll("[data-down]").forEach(b=>b.onclick=()=>{ const i=+b.dataset.down; [r.items[i+1],r.items[i]]=[r.items[i],r.items[i+1]]; renderItems(); });
       $("#rtItems").querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{ r.items.splice(+b.dataset.rm,1); renderItems(); });
+      $("#rtItems").querySelectorAll("[data-addset]").forEach(b=>b.onclick=()=>{ const i=+b.dataset.addset; r.items[i].sets = clamp(r.items[i].sets+1,1,10); renderItems(); });
+      $("#rtItems").querySelectorAll("[data-rmset]").forEach(b=>b.onclick=()=>{ const i=+b.dataset.rmset; r.items[i].sets = clamp(r.items[i].sets-1,1,10); renderItems(); });
     };
     renderItems();
     $("#rAdd").onclick = () => {
@@ -806,6 +882,7 @@ function renderRoutinen(m){
 
 /* ================= FORTSCHRITT ================= */
 let chartEx = null;
+let chartMetric = "kg";
 function renderFortschritt(m){
   const w = document.createElement("div");
   const totalSessions = state.history.length;
@@ -820,29 +897,46 @@ function renderFortschritt(m){
   if (chartExId){
     const ex = exerciseById(chartExId);
     const pts = [];
-    [...state.history].reverse().forEach(s => s.entries.forEach(e => { if (e.exerciseId === chartExId) pts.push({ date:s.date, kg:e.kg, time:e.time }); }));
-    if (pts.length >= 2){
-      const metric = "kg";
-      const vals = pts.map(p=>p[metric]);
+    [...state.history].reverse().forEach(s => s.entries.forEach(e => { if (e.exerciseId === chartExId) pts.push({ date:s.date, kg:e.kg, time:e.time, reps:e.reps||0 }); }));
+    const filtered = chartMetric === "reps" ? pts.filter(p => p.reps > 0) : pts;
+    if (filtered.length >= 2){
+      const metric = chartMetric;
+      const vals = filtered.map(p=>p[metric]);
       const max = Math.max(...vals), min = Math.min(...vals);
       const W = 320, H = 120, pad = 18;
-      const px = i => pad + i*(W-2*pad)/(pts.length-1);
+      const unit = metric === "kg" ? "kg" : "Wh";
+      const px = i => pad + i*(W-2*pad)/(filtered.length-1);
       const py = v => H - pad - (v-min)*(H-2*pad)/((max-min)||1);
-      const line = pts.map((p,i)=>`${px(i)},${py(p[metric])}`).join(" ");
-      const area = `${pad},${H-pad} ` + line + ` ${px(pts.length-1)},${H-pad}`;
+      const line = filtered.map((p,i)=>`${px(i)},${py(p[metric])}`).join(" ");
+      const area = `${pad},${H-pad} ` + line + ` ${px(filtered.length-1)},${H-pad}`;
       chartHTML = `
-        <div class="muted">${esc(ex.name)} – kg pro Satz (${pts.length} Werte)</div>
+        <div style="display:flex; gap:6px; margin-bottom:6px">
+          <button class="btn small" data-metric="kg" style="${metric==="kg"?"":"opacity:.5"}">kg</button>
+          <button class="btn small" data-metric="reps" style="${metric==="reps"?"":"opacity:.5"}">Wiederholungen</button>
+        </div>
+        <div class="muted">${esc(ex.name)} – ${unit} pro Satz (${filtered.length} Werte)</div>
         <svg viewBox="0 0 ${W} ${H}" style="width:100%; margin-top:6px">
           <polygon points="${area}" fill="rgba(255,176,32,.15)"/>
           <polyline points="${line}" fill="none" stroke="#ffb020" stroke-width="2.5" stroke-linejoin="round"/>
-          ${pts.map((p,i)=>`<circle cx="${px(i)}" cy="${py(p[metric])}" r="3" fill="#ffb020"/>`).join("")}
+          ${filtered.map((p,i)=>`<circle cx="${px(i)}" cy="${py(p[metric])}" r="3" fill="#ffb020"/>`).join("")}
         </svg>
-        <div class="muted">Min ${min} kg · Max ${max} kg · Ø ${(vals.reduce((a,b)=>a+b,0)/vals.length).toFixed(1)} kg</div>`;
+        <div class="muted">Min ${min} ${unit} · Max ${max} ${unit} · Ø ${(vals.reduce((a,b)=>a+b,0)/vals.length).toFixed(1)} ${unit}</div>`;
     } else {
-      chartHTML = `<div class="muted">Für einen Diagramm mindestens 2 Sätze von „${esc(ex?ex.name:"")}“ absolvieren.</div>`;
+      chartHTML = `<div class="muted">Für ein Diagramm mindestens 2 Sätze von „${esc(ex?ex.name:"")}“ absolvieren.</div>`;
     }
   }
 
+  const bestRows = state.exercises.map(ex => {
+    let maxKg = 0, maxReps = 0, last = null;
+    state.history.forEach(s => s.entries.forEach(e => {
+      if (e.exerciseId !== ex.id) return;
+      if (e.kg > maxKg) maxKg = e.kg;
+      if ((e.reps||0) > maxReps) maxReps = e.reps;
+      if (!last) last = e;
+    }));
+    return { ex, maxKg, maxReps, last };
+  }).filter(b => b.maxKg > 0 || b.maxReps > 0);
+  const bestTable = bestRows.length ? `<table><tr><th>Übung</th><th>Max kg</th><th>Max Wh</th><th>Zuletzt</th></tr>${bestRows.map(b=>`<tr><td>${esc(b.ex.name)}</td><td class="kbd">${b.maxKg} kg</td><td class="kbd">${b.maxReps||"—"}</td><td class="kbd">${b.last ? b.last.kg+" kg · "+b.last.time+"s" : "—"}</td></tr>`).join("")}</table>` : "";
   w.innerHTML = `
     <h2>Fortschritt</h2>
     <div class="card grid2" style="text-align:center">
@@ -850,25 +944,48 @@ function renderFortschritt(m){
       <div><div style="font-size:1.8rem; font-weight:800">${totalSets}</div><div class="muted">Sätze total</div></div>
       <div><div style="font-size:1.8rem; font-weight:800">${thisWeek}</div><div class="muted">Diese Woche</div></div>
       <div><div style="font-size:1.8rem; font-weight:800">${totalMin}</div><div class="muted">Minuten gehalten</div></div>
+      <div><div style="font-size:1.8rem; font-weight:800">${state.history.reduce((a,s)=>a+kcalFor(s.entries),0)}</div><div class="muted">kcal gesamt</div></div>
     </div>
+    ${bestTable ? `<div class="card"><h3>Bestleistungen</h3>${bestTable}</div>` : ""}
     <div class="card">
       <h3>Verlauf pro Übung</h3>
       <select id="chartSel">${state.exercises.map(ex=>`<option value="${ex.id}" ${ex.id===chartExId?"selected":""}>${esc(ex.name)}</option>`).join("")}</select>
       <div style="margin-top:10px">${chartHTML}</div>
     </div>
     <div class="card"><h3>Trainingsverlauf</h3>
-      ${state.history.map(s=>`
+      ${state.history.map(s=>{
+        const other = state.history.find(o => o !== s && sameDay(o, s) && o.date <= s.date);
+        return `
         <div class="list-item" style="flex-direction:column; align-items:stretch">
-          <div class="row"><div class="title">${esc(s.routineName)}</div><div class="flexgrow"></div><span class="pill">${fmtDate(s.date)}</span></div>
+          <div class="row"><div class="title">${esc(s.routineName)}</div><div class="flexgrow"></div><span class="pill">${fmtDate(s.date)}</span><span class="pill">≈ ${kcalFor(s.entries)} kcal</span></div>
           <table style="margin-top:8px">
             <tr><th>Übung</th><th>Feder</th><th>kg</th><th>Zeit</th><th>Wh</th></tr>
             ${s.entries.map(e=>`<tr><td>${esc(e.name)}</td><td><span class="dot" style="background:${colorById(e.springColor).hex}"></span>${colorById(e.springColor).name}</td><td class="kbd">${e.kg}</td><td class="kbd">${e.time}s</td><td class="kbd">${e.reps||"—"}</td></tr>`).join("")}
           </table>
-        </div>`).join("") || '<div class="muted">Noch keine Trainings gespeichert. Starte dein erstes Training! 💪</div>'}
+          <div class="row" style="margin-top:8px; gap:6px">
+            ${other ? `<button class="btn small" data-merge="${s.id}">⧉ Zusammenführen</button>` : ""}
+            <button class="btn small danger" data-delsess="${s.id}">🗑 Löschen</button>
+          </div>
+        </div>`;}).join("") || '<div class="muted">Noch keine Trainings gespeichert. Starte dein erstes Training! 💪</div>'}
     </div>`;
   m.appendChild(w);
   const sel = $("#chartSel");
   if (sel) sel.onchange = () => { chartEx = sel.value; render(); };
+  w.querySelectorAll("[data-metric]").forEach(b => b.onclick = () => { chartMetric = b.dataset.metric; render(); });
+  w.querySelectorAll("[data-delsess]").forEach(b => b.onclick = () => {
+    if (!confirm("Dieses Training wirklich löschen?")) return;
+    state.history = state.history.filter(h => h.id !== b.dataset.delsess);
+    save(); render(); toast("Training gelöscht");
+  });
+  w.querySelectorAll("[data-merge]").forEach(b => b.onclick = () => {
+    const s = state.history.find(h => h.id === b.dataset.merge);
+    const target = state.history.find(o => o !== s && sameDay(o, s) && o.date <= s.date);
+    if (!s || !target) return;
+    if (!confirm("Dieses Training mit dem früheren Training von heute zusammenführen?")) return;
+    target.entries.push(...s.entries);
+    state.history = state.history.filter(h => h.id !== s.id);
+    save(); render(); toast("Trainings zusammengeführt");
+  });
 }
 
 /* ================= DATEN ================= */
@@ -885,6 +1002,19 @@ function renderDaten(m){
       <div class="list-item">
         <div><div class="title">ℹ️ Version</div><div class="muted">Installierte App-Version – bei Problemen hier prüfen</div></div>
         <span class="pill">v${APP_VERSION}</span>
+      </div>
+    </div>
+    <div class="card">
+      <h3>👤 Profil &amp; Kalorien</h3>
+      <div class="muted" style="margin-bottom:8px">Für die Kalorienschätzung pro Training (Formel nach Mifflin-St-Jeor, Aktivitätsfaktor ≈ 3,8 – Schätzung aus der Haltezeit).</div>
+      <div class="row" style="gap:8px; flex-wrap:wrap; margin-bottom:8px">
+        <select id="pSex" style="width:auto">
+          <option value="m" ${state.profile.sex==="m"?"selected":""}>Männlich</option>
+          <option value="w" ${state.profile.sex==="w"?"selected":""}>Weiblich</option>
+        </select>
+        <label style="margin:0">Alter</label><input type="number" id="pAge" style="width:64px" min="5" max="120" value="${state.profile.age}">
+        <label style="margin:0">Größe</label><input type="number" id="pHeight" style="width:70px" min="80" max="250" value="${state.profile.height}"> <span class="muted">cm</span>
+        <label style="margin:0">Gewicht</label><input type="number" id="pWeight" style="width:70px" min="20" max="400" value="${state.profile.weight}"> <span class="muted">kg</span>
       </div>
     </div>
     <div class="card">
@@ -922,6 +1052,22 @@ function renderDaten(m){
     </div>`;
   m.appendChild(w);
   $("#tglSound").onclick = () => { state.settings.sound = !state.settings.sound; save(); render(); };
+  const pSex = $("#pSex");
+  if (pSex){
+    const updProfile = () => {
+      state.profile = {
+        sex: pSex.value,
+        age: clamp(parseInt($("#pAge").value) || 30, 5, 120),
+        height: clamp(parseInt($("#pHeight").value) || 175, 80, 250),
+        weight: clamp(parseInt($("#pWeight").value) || 75, 20, 400)
+      };
+      save(); toast("Profil gespeichert – Kalorien neu berechnet");
+    };
+    pSex.onchange = updProfile;
+    $("#pAge").onchange = updProfile;
+    $("#pHeight").onchange = updProfile;
+    $("#pWeight").onchange = updProfile;
+  }
   $("#btnExport").onclick = () => { download("bullworker-backup-" + new Date().toISOString().slice(0,10) + ".json", JSON.stringify(state, null, 2)); toast("Export gestartet"); };
   $("#btnImport").onclick = () => $("#fileImport").click();
   $("#fileImport").onchange = e => {

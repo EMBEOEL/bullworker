@@ -13,6 +13,13 @@ Trainingsapp für den Bullworker – eine einzige Datei (`index.html`), läuft o
 - **Eigene Trainingspläne** zusammenstellen (inkl. Ganzkörper-Vorlage per Klick) – keine vorinstallierten Pläne
 - **Startmenü** beim Öffnen: Woche (Mo–So) mit geplanten Plänen, letzte Trainings und Schnellstart aller eigenen Trainingspläne
 - **Satzmarkierungen & Übersicht** während des Trainings: Satzzahl pro Übung, erledigte Sätze mit ✓
+- **Trainingssteuerung (v1.4)**: Pause-Button zum Anhalten/Fortsetzen, „Übung überspringen“, „Beenden & Speichern“ jederzeit
+- **Countdown-Flow (v1.4)**: 10 s Übung mit Countdown → automatisch 30 s Pause mit Countdown; Pausen-Countdown jederzeit unterbrechen oder überspringen
+- **Kalorien-Schätzung (v1.4)**: über Profil (Geschlecht, Alter, Körpergröße, Gewicht) – Formel nach Mifflin-St-Jeor
+- **Bestleistungen (v1.4)**: pro Übung höchstes Gewicht und höchste Wiederholungszahl, Diagramm umschaltbar zwischen kg und Wiederholungen
+- **Trainings zusammenführen (v1.4)**: mehrere Trainings am selben Tag automatisch oder per Button zusammenführen
+- **Trainingsverlauf (v1.4)**: alle gespeicherten Trainings mit kcal-Angabe, einzelne Trainings löschbar
+- **Sätze im Plan-Editor (v1.4)**: „+ Satz“ / „– Satz“ pro Übung
 - **Backup**: JSON-Export/Import
 
 ## Nutzung
