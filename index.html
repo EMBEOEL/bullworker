@@ -81,7 +81,7 @@ hr.sep{border:none; border-top:1px solid var(--line); margin:12px 0}
 </head>
 <body>
 <header>
-  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.7</span><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
+  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.8</span><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
   <nav id="nav"></nav>
 </header>
 <main id="main"></main>
@@ -94,12 +94,12 @@ const $ = s => document.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const APP_VERSION = "1.7";
+const APP_VERSION = "1.8";
 const verPill = document.getElementById("verPill"); if (verPill) verPill.textContent = "v" + APP_VERSION;
 function fmtTime(sec){ sec = Math.max(0, Math.round(sec)); const m = Math.floor(sec/60), s = sec%60; return m + ":" + String(s).padStart(2,"0"); }
 function fmtDate(ts){ const d = new Date(ts); return d.toLocaleDateString("de-DE",{weekday:"short", day:"2-digit", month:"2-digit", year:"numeric"}) + " · " + d.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}); }
 function toast(msg){ const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._to); t._to = setTimeout(()=>t.classList.remove("show"), 2200); }
-function download(name, text){ const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text],{type:"application/json"})); a.download = name; a.click(); URL.revokeObjectURL(a.href); }
+function download(name, text, mime){ const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + text],{type: mime || "application/json"})); a.download = name; a.click(); URL.revokeObjectURL(a.href); }
 
 /* ================= Datenmodell ================= */
 const STORE_KEY = "bullworkerTrainer.v1";
@@ -998,6 +998,26 @@ function renderFortschritt(m){
   });
 }
 
+/* ================= Export-Formate ================= */
+function historyCsv(){
+  const rows = [["Datum","Uhrzeit","Training","Übung","Feder","kg","Sekunden","Wiederholungen"]];
+  [...state.history].reverse().forEach(s => s.entries.forEach(e => {
+    const d = new Date(s.date);
+    rows.push([d.toLocaleDateString("de-DE"), d.toLocaleTimeString("de-DE"), s.routineName, e.name, colorById(e.springColor).name, e.kg, e.time, e.reps||0]);
+  }));
+  return rows.map(r => r.map(v => '"' + String(v).replace(/"/g,'""') + '"').join(";")).join("\r\n");
+}
+function historyTxt(){
+  let out = "Bullworker Trainingsverlauf (Stand " + new Date().toLocaleDateString("de-DE") + ")\n";
+  out += "=".repeat(46) + "\n\n";
+  [...state.history].reverse().forEach(s => {
+    out += "=== " + s.routineName + " – " + new Date(s.date).toLocaleString("de-DE") + " ===\n";
+    s.entries.forEach(e => { out += "  " + e.name + ": " + e.kg + " kg · " + e.time + " s · " + (e.reps||0) + " Wh (" + colorById(e.springColor).name + ")\n"; });
+    out += "\n";
+  });
+  return out || "Noch keine Trainings.";
+}
+
 /* ================= DATEN ================= */
 function renderDaten(m){
   const w = document.createElement("div");
@@ -1046,14 +1066,18 @@ function renderDaten(m){
     </div>
     <div class="card">
       <h3>Sicherung</h3>
-      <div class="muted" style="margin-bottom:8px">Alle Daten liegen lokal in diesem Browser. Exportiere regelmäßig ein Backup.</div>
+      <div class="muted" style="margin-bottom:8px">Alle Daten liegen lokal in diesem Browser. <b>JSON</b> ist das vollständige Backup (Übungen, Pläne, Verlauf, Einstellungen) und das einzige Format, das sich wieder importieren lässt. CSV/TXT sind zum Ansehen in Excel bzw. Drucken.</div>
       <div class="row" style="flex-wrap:wrap">
-        <button class="btn primary" id="btnExport">📤 Teilen / Exportieren</button>
-        <button class="btn" id="btnDownload">⬇ Herunterladen (JSON)</button>
-        <button class="btn" id="btnImport">⬆ Importieren</button>
+        <button class="btn primary" id="btnExport">📤 Backup teilen (JSON)</button>
+        <button class="btn" id="btnImport">⬆ Backup importieren</button>
         <input type="file" id="fileImport" accept=".json" class="hidden">
       </div>
-      <div class="muted" style="margin-top:6px">„Teilen" öffnet das Android-Teilen-Menü (z.&nbsp;B. in Google Drive oder E-Mail speichern). Import ersetzt alle aktuellen Daten.</div>
+      <div class="row" style="flex-wrap:wrap; margin-top:6px">
+        <button class="btn" id="btnDownload">⬇ JSON herunterladen</button>
+        <button class="btn" id="btnExportCsv">📊 Verlauf als CSV (Excel)</button>
+        <button class="btn" id="btnExportTxt">📄 Verlauf als TXT (Drucken)</button>
+      </div>
+      <div class="muted" style="margin-top:6px">„Teilen" öffnet das Teilen-Menü deines Geräts (Drive, E-Mail, WhatsApp …). Wenn dein Gerät kein Teilen-Menü anbietet, wird direkt heruntergeladen – den Speicherort kannst du in den Browser-Einstellungen aktivieren („Vor jedem Download speichern unter … fragen"). Import ersetzt alle aktuellen Daten.</div>
     </div>
     <div class="card">
       <h3>Federfarben-Anpassung</h3>
@@ -1100,20 +1124,22 @@ function renderDaten(m){
     $("#pHeight").onchange = updProfile;
     $("#pWeight").onchange = updProfile;
   }
-  const backupName = "bullworker-backup-" + new Date().toISOString().slice(0,10) + ".json";
-  const backupData = () => JSON.stringify(state, null, 2);
-  $("#btnExport").onclick = async () => {
+  const stamp = new Date().toISOString().slice(0,10);
+  const shareOrDownload = async (name, text, mime, title) => {
     try {
-      const file = new File([backupData()], backupName, { type: "application/json" });
+      const file = new File([text], name, { type: mime });
       if (navigator.canShare && navigator.canShare({ files: [file] })){
-        await navigator.share({ files: [file], title: "Bullworker-Backup", text: "Bullworker-Backup vom " + new Date().toLocaleDateString("de-DE") });
-        toast("Backup geteilt 📤");
+        await navigator.share({ files: [file], title, text: title + " vom " + new Date().toLocaleDateString("de-DE") });
+        toast("Geteilt 📤");
         return;
       }
     } catch(e){ if (e && e.name === "AbortError") return; }
-    try { download(backupName, backupData()); toast("Export gestartet"); } catch(e){ toast("Export nicht möglich"); }
+    try { download(name, text, mime); toast("Export gestartet"); } catch(e){ toast("Export nicht möglich"); }
   };
-  $("#btnDownload").onclick = () => { try { download(backupName, backupData()); toast("Export gestartet"); } catch(e){ toast("Export nicht möglich"); } };
+  $("#btnExport").onclick = () => shareOrDownload("bullworker-backup-" + stamp + ".json", JSON.stringify(state, null, 2), "application/json", "Bullworker-Backup");
+  $("#btnDownload").onclick = () => { try { download("bullworker-backup-" + stamp + ".json", JSON.stringify(state, null, 2), "application/json"); toast("Export gestartet"); } catch(e){ toast("Export nicht möglich"); } };
+  $("#btnExportCsv").onclick = () => shareOrDownload("bullworker-verlauf-" + stamp + ".csv", historyCsv(), "text/csv", "Bullworker-Verlauf");
+  $("#btnExportTxt").onclick = () => shareOrDownload("bullworker-verlauf-" + stamp + ".txt", historyTxt(), "text/plain", "Bullworker-Verlauf");
   $("#btnImport").onclick = () => $("#fileImport").click();
   $("#fileImport").onchange = e => {
     const f = e.target.files[0]; if (!f) return;
