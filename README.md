@@ -22,7 +22,8 @@ Trainingsapp für den Bullworker – eine einzige Datei (`index.html`), läuft o
 - **Trainings zusammenführen (v1.4)**: mehrere Trainings am selben Tag automatisch oder per Button zusammenführen
 - **Trainingsverlauf (v1.4)**: alle gespeicherten Trainings mit kcal-Angabe, einzelne Trainings löschbar
 - **Sätze im Plan-Editor (v1.4)**: „+ Satz“ / „– Satz“ pro Übung
-- **Backup**: JSON-Export/Import
+- **Backup (v1.7)**: Export über das **Android-Teilen-Menü** (📤) oder als JSON-Download; Import mit Sicherheitsabfrage
+- **Update-Button (v1.7)**: unter „Daten → App-Update“ lädt ein Button die neueste Version und startet die App neu
 
 ## Nutzung
 

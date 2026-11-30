@@ -81,7 +81,7 @@ hr.sep{border:none; border-top:1px solid var(--line); margin:12px 0}
 </head>
 <body>
 <header>
-  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.6</span><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
+  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.7</span><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
   <nav id="nav"></nav>
 </header>
 <main id="main"></main>
@@ -94,7 +94,7 @@ const $ = s => document.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const APP_VERSION = "1.6";
+const APP_VERSION = "1.7";
 const verPill = document.getElementById("verPill"); if (verPill) verPill.textContent = "v" + APP_VERSION;
 function fmtTime(sec){ sec = Math.max(0, Math.round(sec)); const m = Math.floor(sec/60), s = sec%60; return m + ":" + String(s).padStart(2,"0"); }
 function fmtDate(ts){ const d = new Date(ts); return d.toLocaleDateString("de-DE",{weekday:"short", day:"2-digit", month:"2-digit", year:"numeric"}) + " · " + d.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}); }
@@ -1037,16 +1037,23 @@ function renderDaten(m){
         <li>Tippe auf <b>📲 Jetzt installieren</b> (erscheint oben, sobald verfügbar)<br>oder: Chrome-Menü ⋮ → <b>„App installieren“</b></li>
         <li>Bestätigen – das Bullworker-Icon liegt dann auf deinem Startbildschirm</li>
       </ol>
-      <div class="muted">Hinweis: Die Installation funktioniert nur über die Adresse https://embeoel.github.io/bullworker/ – nicht über die GitHub-Dateiansicht. Nach App-Updates: App einmal vollständig schließen und neu öffnen.</div>
+      <div class="muted">Hinweis: Die Installation funktioniert nur über die Adresse https://embeoel.github.io/bullworker/ – nicht über die GitHub-Dateiansicht. Nach App-Updates: „🔄 Nach Updates suchen &amp; neu laden“ unter „App-Update“ tippen.</div>
+    </div>
+    <div class="card">
+      <h3>🔄 App-Update</h3>
+      <div class="muted" style="margin-bottom:8px">Lädt die neueste App-Version von GitHub Pages und startet neu. Installiert: v${APP_VERSION}.</div>
+      <button class="btn primary" id="btnUpdate">🔄 Nach Updates suchen &amp; neu laden</button>
     </div>
     <div class="card">
       <h3>Sicherung</h3>
       <div class="muted" style="margin-bottom:8px">Alle Daten liegen lokal in diesem Browser. Exportiere regelmäßig ein Backup.</div>
-      <div class="row">
-        <button class="btn primary" id="btnExport">⬇ Exportieren (JSON)</button>
+      <div class="row" style="flex-wrap:wrap">
+        <button class="btn primary" id="btnExport">📤 Teilen / Exportieren</button>
+        <button class="btn" id="btnDownload">⬇ Herunterladen (JSON)</button>
         <button class="btn" id="btnImport">⬆ Importieren</button>
         <input type="file" id="fileImport" accept=".json" class="hidden">
       </div>
+      <div class="muted" style="margin-top:6px">„Teilen" öffnet das Android-Teilen-Menü (z.&nbsp;B. in Google Drive oder E-Mail speichern). Import ersetzt alle aktuellen Daten.</div>
     </div>
     <div class="card">
       <h3>Federfarben-Anpassung</h3>
@@ -1062,6 +1069,21 @@ function renderDaten(m){
     </div>`;
   m.appendChild(w);
   $("#tglSound").onclick = () => { state.settings.sound = !state.settings.sound; save(); render(); };
+  $("#btnUpdate").onclick = async () => {
+    toast("Suche nach Updates …");
+    try {
+      if (navigator.serviceWorker){
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map(r => r.update()));
+      }
+      if (window.caches){
+        const keys = await caches.keys();
+        await Promise.all(keys.map(k => caches.delete(k)));
+      }
+    } catch(e){}
+    toast("Update geladen – App startet neu …");
+    setTimeout(() => location.reload(), 700);
+  };
   const pSex = $("#pSex");
   if (pSex){
     const updProfile = () => {
@@ -1078,7 +1100,20 @@ function renderDaten(m){
     $("#pHeight").onchange = updProfile;
     $("#pWeight").onchange = updProfile;
   }
-  $("#btnExport").onclick = () => { download("bullworker-backup-" + new Date().toISOString().slice(0,10) + ".json", JSON.stringify(state, null, 2)); toast("Export gestartet"); };
+  const backupName = "bullworker-backup-" + new Date().toISOString().slice(0,10) + ".json";
+  const backupData = () => JSON.stringify(state, null, 2);
+  $("#btnExport").onclick = async () => {
+    try {
+      const file = new File([backupData()], backupName, { type: "application/json" });
+      if (navigator.canShare && navigator.canShare({ files: [file] })){
+        await navigator.share({ files: [file], title: "Bullworker-Backup", text: "Bullworker-Backup vom " + new Date().toLocaleDateString("de-DE") });
+        toast("Backup geteilt 📤");
+        return;
+      }
+    } catch(e){ if (e && e.name === "AbortError") return; }
+    try { download(backupName, backupData()); toast("Export gestartet"); } catch(e){ toast("Export nicht möglich"); }
+  };
+  $("#btnDownload").onclick = () => { try { download(backupName, backupData()); toast("Export gestartet"); } catch(e){ toast("Export nicht möglich"); } };
   $("#btnImport").onclick = () => $("#fileImport").click();
   $("#fileImport").onchange = e => {
     const f = e.target.files[0]; if (!f) return;
@@ -1087,6 +1122,7 @@ function renderDaten(m){
       try {
         const data = JSON.parse(rd.result);
         if (!data.exercises || !data.routines) throw new Error();
+        if (!confirm("Backup importieren? Alle aktuellen Daten werden ersetzt!")) return;
         state = data; save(); toast("Import erfolgreich"); render();
       } catch(err){ toast("Ungültige Datei"); }
     };
