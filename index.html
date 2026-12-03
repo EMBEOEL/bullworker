@@ -81,7 +81,7 @@ hr.sep{border:none; border-top:1px solid var(--line); margin:12px 0}
 </head>
 <body>
 <header>
-  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.9</span><button class="btn small" id="btnUpdateTop" style="margin-left:6px" title="Nach Updates suchen &amp; neu laden">🔄</button><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
+  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.10</span><button class="btn small" id="btnUpdateTop" style="margin-left:6px" title="Nach Updates suchen &amp; neu laden">🔄</button><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
   <nav id="nav"></nav>
 </header>
 <main id="main"></main>
@@ -94,7 +94,7 @@ const $ = s => document.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const APP_VERSION = "1.9";
+const APP_VERSION = "1.10";
 const verPill = document.getElementById("verPill"); if (verPill) verPill.textContent = "v" + APP_VERSION;
 const updTop = document.getElementById("btnUpdateTop"); if (updTop) updTop.onclick = () => doAppUpdate();
 function fmtTime(sec){ sec = Math.max(0, Math.round(sec)); const m = Math.floor(sec/60), s = sec%60; return m + ":" + String(s).padStart(2,"0"); }
@@ -953,6 +953,7 @@ let chartEx = null;
 let summary = null;
 const MEAS_FIELDS = [["weight","Gewicht","kg"],["chest","Brust","cm"],["waist","Taille","cm"],["biceps","Bizeps","cm"],["hip","Hüfte","cm"],["thigh","Oberschenkel","cm"]];
 let measureMetric = "weight";
+let editMeas = null;
 let chartMetric = "kg";
 let ioPick = false;
 function renderFortschritt(m){
@@ -1025,6 +1026,7 @@ function renderFortschritt(m){
         ${mpts.map((p,i)=>`<circle cx="${mpx(i)}" cy="${mpy(p.v)}" r="3" fill="#ffb020"/>`).join("")}
       </svg>`;
   }
+  const em = editMeas != null ? (state.measurements || []).find(mm => String(mm.date) === String(editMeas)) : null;
   w.innerHTML = `
     <h2>Fortschritt</h2>
     <div class="card grid2" style="text-align:center">
@@ -1044,17 +1046,19 @@ function renderFortschritt(m){
       <h3>📏 Körpermessungen</h3>
       <div class="muted" style="margin-bottom:8px">Fortschritt auch am Körper verfolgen – Felder frei lassen, die du nicht misst.</div>
       <div class="row" style="flex-wrap:wrap; gap:8px; margin-bottom:8px; align-items:center">
-        <label style="margin:0">Gewicht</label><input type="number" id="mWeight" style="width:64px" step="0.1" min="0" placeholder="kg">
-        <label style="margin:0">Brust</label><input type="number" id="mChest" style="width:58px" step="0.5" min="0" placeholder="cm">
-        <label style="margin:0">Taille</label><input type="number" id="mWaist" style="width:58px" step="0.5" min="0" placeholder="cm">
-        <label style="margin:0">Bizeps</label><input type="number" id="mBiceps" style="width:58px" step="0.5" min="0" placeholder="cm">
-        <label style="margin:0">Hüfte</label><input type="number" id="mHip" style="width:58px" step="0.5" min="0" placeholder="cm">
-        <label style="margin:0">Oberschenkel</label><input type="number" id="mThigh" style="width:58px" step="0.5" min="0" placeholder="cm">
-        <button class="btn small primary" id="mSave">💾 Speichern</button>
+        ${em ? `<div class="muted" style="width:100%">✎ Bearbeite Messung vom ${new Date(em.date).toLocaleDateString("de-DE")}</div>` : ""}
+        <label style="margin:0">Gewicht</label><input type="number" id="mWeight" style="width:64px" step="0.1" min="0" placeholder="kg" value="${em && em.weight ? em.weight : ""}">
+        <label style="margin:0">Brust</label><input type="number" id="mChest" style="width:58px" step="0.5" min="0" placeholder="cm" value="${em && em.chest ? em.chest : ""}">
+        <label style="margin:0">Taille</label><input type="number" id="mWaist" style="width:58px" step="0.5" min="0" placeholder="cm" value="${em && em.waist ? em.waist : ""}">
+        <label style="margin:0">Bizeps</label><input type="number" id="mBiceps" style="width:58px" step="0.5" min="0" placeholder="cm" value="${em && em.biceps ? em.biceps : ""}">
+        <label style="margin:0">Hüfte</label><input type="number" id="mHip" style="width:58px" step="0.5" min="0" placeholder="cm" value="${em && em.hip ? em.hip : ""}">
+        <label style="margin:0">Oberschenkel</label><input type="number" id="mThigh" style="width:58px" step="0.5" min="0" placeholder="cm" value="${em && em.thigh ? em.thigh : ""}">
+        <button class="btn small primary" id="mSave">${em ? "💾 Änderungen speichern" : "💾 Speichern"}</button>
+        ${em ? `<button class="btn small" id="mCancel">Abbrechen</button>` : ""}
       </div>
       <div style="margin-top:6px">${measChart}</div>
       <select id="mSel" style="margin-top:6px">${MEAS_FIELDS.map(f=>`<option value="${f[0]}" ${measureMetric===f[0]?"selected":""}>${f[1]} (${f[2]})</option>`).join("")}</select>
-      ${(state.measurements||[]).length ? `<table style="margin-top:8px"><tr><th>Datum</th><th>Werte</th><th></th></tr>${state.measurements.slice(0,10).map(mm=>`<tr><td class="kbd">${new Date(mm.date).toLocaleDateString("de-DE")}</td><td class="kbd">${MEAS_FIELDS.filter(f=>mm[f[0]]>0).map(f=>f[1]+" "+mm[f[0]]+f[2]).join(" · ")}</td><td><button class="btn small danger" data-delmeas="${mm.date}">🗑</button></td></tr>`).join("")}</table>` : '<div class="muted" style="margin-top:6px">Noch keine Messungen gespeichert.</div>'}
+      ${(state.measurements||[]).length ? `<table style="margin-top:8px"><tr><th>Datum</th><th>Werte</th><th></th></tr>${state.measurements.slice(0,10).map(mm=>`<tr><td class="kbd">${new Date(mm.date).toLocaleDateString("de-DE")}</td><td class="kbd">${MEAS_FIELDS.filter(f=>mm[f[0]]>0).map(f=>f[1]+" "+mm[f[0]]+f[2]).join(" · ")}</td><td><button class="btn small" data-editmeas="${mm.date}" title="Bearbeiten">✎</button><button class="btn small danger" data-delmeas="${mm.date}" title="Löschen">🗑</button></td></tr>`).join("")}</table>` : '<div class="muted" style="margin-top:6px">Noch keine Messungen gespeichert.</div>'}
     </div>
     <div class="card"><h3>Trainingsverlauf</h3>
       ${state.history.map(s=>{
@@ -1092,6 +1096,14 @@ function renderFortschritt(m){
   });
   const mSaveBtn = $("#mSave");
   if (mSaveBtn) mSaveBtn.onclick = () => {
+    if (editMeas != null){
+      const em2 = state.measurements.find(mm => String(mm.date) === String(editMeas));
+      if (em2){
+        MEAS_FIELDS.forEach(f => { const el = $("#m" + f[0].charAt(0).toUpperCase() + f[0].slice(1)); const v = el ? parseFloat(el.value) : NaN; if (v > 0) em2[f[0]] = v; else delete em2[f[0]]; });
+        save();
+      }
+      editMeas = null; toast("Messung aktualisiert"); render(); return;
+    }
     const mm = { date: Date.now() };
     MEAS_FIELDS.forEach(f => { const el = $("#m" + f[0].charAt(0).toUpperCase() + f[0].slice(1)); const v = el ? parseFloat(el.value) : NaN; if (v > 0) mm[f[0]] = v; });
     if (Object.keys(mm).length === 1){ toast("Bitte mindestens einen Wert eingeben"); return; }
@@ -1101,9 +1113,13 @@ function renderFortschritt(m){
   if (mSel) mSel.onchange = () => { measureMetric = mSel.value; render(); };
   w.querySelectorAll("[data-delmeas]").forEach(b => b.onclick = () => {
     if (!confirm("Messung löschen?")) return;
+    if (String(b.dataset.delmeas) === String(editMeas)) editMeas = null;
     state.measurements = state.measurements.filter(mm => String(mm.date) !== b.dataset.delmeas);
     save(); render();
   });
+  w.querySelectorAll("[data-editmeas]").forEach(b => b.onclick = () => { editMeas = b.dataset.editmeas; render(); });
+  const mCancelBtn = $("#mCancel");
+  if (mCancelBtn) mCancelBtn.onclick = () => { editMeas = null; render(); };
 }
 
 /* ================= Export-Formate ================= */

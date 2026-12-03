@@ -18,7 +18,7 @@ Trainingsapp für den Bullworker – eine einzige Datei (`index.html`), läuft o
 - **Countdown-Flow (v1.4/v1.5)**: 10 s Übung mit Countdown → automatisch 30 s Pause mit Countdown; beide Countdowns mit Vorschau sichtbar; Pausen-Countdown jederzeit unterbrechen oder überspringen
 - **Töne (v1.5/v1.9)**: unterschiedlicher Start- und End-Ton für Übung und Pause; in den letzten **5 Übungssekunden** bzw. **10 Pausensekunden** rote blinkende Anzeige + Warnton je Sekunde
 - **Trainingsende (v1.9)**: Soll/Haben-Auswertung (geplante vs. erledigte Sätze), grafische Darstellung der trainierten Muskelgruppen, automatische lokale Sicherung des Trainings
-- **Körpermessungen (v1.9)**: Gewicht, Brust, Taille, Bizeps, Hüfte, Oberschenkel – mit Verlaufsdiagramm und Auswahl der Metrik
+- **Körpermessungen (v1.9/v1.10)**: Gewicht, Brust, Taille, Bizeps, Hüfte, Oberschenkel – mit Verlaufsdiagramm, Auswahl der Metrik und **editierbaren Einträgen** (✎)
 - **Import/Export-Button (v1.9)**: fragt bei Klick, ob importiert oder exportiert wird; Export-Ziele: Teilen-Menü (Cloud/Mail/Chat), lokaler Download oder E-Mail
 - **Update-Button (v1.9)**: sichtbar direkt in der Kopfzeile (🔄) und unter „Daten → App-Update“
 - **Kalorien-Schätzung (v1.4)**: über Profil (Geschlecht, Alter, Körpergröße, Gewicht) – Formel nach Mifflin-St-Jeor
