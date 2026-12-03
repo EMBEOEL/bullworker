@@ -81,7 +81,7 @@ hr.sep{border:none; border-top:1px solid var(--line); margin:12px 0}
 </head>
 <body>
 <header>
-  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.8</span><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
+  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.9</span><button class="btn small" id="btnUpdateTop" style="margin-left:6px" title="Nach Updates suchen &amp; neu laden">🔄</button><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
   <nav id="nav"></nav>
 </header>
 <main id="main"></main>
@@ -94,12 +94,29 @@ const $ = s => document.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const APP_VERSION = "1.8";
+const APP_VERSION = "1.9";
 const verPill = document.getElementById("verPill"); if (verPill) verPill.textContent = "v" + APP_VERSION;
+const updTop = document.getElementById("btnUpdateTop"); if (updTop) updTop.onclick = () => doAppUpdate();
 function fmtTime(sec){ sec = Math.max(0, Math.round(sec)); const m = Math.floor(sec/60), s = sec%60; return m + ":" + String(s).padStart(2,"0"); }
 function fmtDate(ts){ const d = new Date(ts); return d.toLocaleDateString("de-DE",{weekday:"short", day:"2-digit", month:"2-digit", year:"numeric"}) + " · " + d.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}); }
 function toast(msg){ const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._to); t._to = setTimeout(()=>t.classList.remove("show"), 2200); }
 function download(name, text, mime){ const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + text],{type: mime || "application/json"})); a.download = name; a.click(); URL.revokeObjectURL(a.href); }
+
+async function doAppUpdate(){
+  toast("Suche nach Updates …");
+  try {
+    if (navigator.serviceWorker){
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(r => r.update()));
+    }
+    if (window.caches){
+      const keys = await caches.keys();
+      await Promise.all(keys.map(k => caches.delete(k)));
+    }
+  } catch(e){}
+  toast("Update geladen – App startet neu …");
+  setTimeout(() => location.reload(), 700);
+}
 
 /* ================= Datenmodell ================= */
 const STORE_KEY = "bullworkerTrainer.v1";
@@ -164,6 +181,12 @@ if (!state.migratedV3){
 
 if (!state.profile){
   state.profile = { sex:"m", height:175, weight:75, age:30 };
+  save();
+}
+
+if (!state.measurements || !state.autoBackups){
+  if (!state.measurements) state.measurements = [];
+  if (!state.autoBackups) state.autoBackups = [];
   save();
 }
 
@@ -249,6 +272,7 @@ function render(){
   const m = $("#main");
   m.innerHTML = "";
   if (session){ renderSession(m); return; }
+  if (summary){ renderSummary(m); return; }
   ({start:renderStart, uebungen:renderUebungen, routinen:renderRoutinen, fortschritt:renderFortschritt, daten:renderDaten})[tab](m);
 }
 
@@ -393,7 +417,7 @@ function renderSession(m){
     phaseHTML = `
       <div class="timerbox">
         <div class="muted">${s.phase === "work" ? "Satz "+(it.done.length+1)+" von "+it.sets : (it.done.length >= it.sets ? "Weiter mit: "+(s.items[s.idx+1] ? esc(s.items[s.idx+1].name) : "Fertig!") : "Nächster: Satz "+(it.done.length+1)+"/"+it.sets+" · "+(it.reps||0)+" Wh")}</div>
-        <div class="timercircle ${cls}${s.phase==="rest" && s.remaining<=10 ? " urgent" : ""}"><div class="timertime" id="timerDisp">${fmtTime(s.remaining)}</div><div class="muted">${label}</div></div>
+        <div class="timercircle ${cls}${((s.phase==="rest" && s.remaining<=10) || (s.phase==="work" && s.remaining<=5)) ? " urgent" : ""}"><div class="timertime" id="timerDisp">${fmtTime(s.remaining)}</div><div class="muted">${label}</div></div>
         <div class="row" style="justify-content:center">
           ${s.phase === "work" ? `<button class="btn good" id="btnFinish">✓ Satz erledigt</button><button class="btn" id="btnPlus10">+10 s</button><button class="btn" id="btnPauseT">⏸ Anhalten</button><button class="btn" id="btnResetT">⟲</button>` : `<button class="btn rest" id="btnSkipRest">⏭ Pause überspringen</button><button class="btn" id="btnRestPlus">+15 s</button><button class="btn" id="btnPauseT">⏸ Anhalten</button>`}
         </div>
@@ -548,12 +572,12 @@ function tickDisplay(){
   const el = $("#timerDisp");
   if (el) el.textContent = fmtTime(session.remaining);
   const circle = document.querySelector(".timercircle");
-  if (circle) circle.classList.toggle("urgent", session.phase === "rest" && session.remaining <= 10);
+  if (circle) circle.classList.toggle("urgent", (session.phase === "rest" && session.remaining <= 10) || (session.phase === "work" && session.remaining <= 5));
   const whole = Math.ceil(session.remaining);
   if (whole !== session._lastSec){
     session._lastSec = whole;
     if (session.phase === "rest" && whole >= 1 && whole <= 10) restWarnBeep();
-    else if (whole >= 1 && whole <= 3) beep(session.phase === "work" ? 740 : 440, .09);
+    else if (session.phase === "work" && whole >= 1 && whole <= 5) beep(740, .09);
   }
 }
 
@@ -602,6 +626,8 @@ function finishSession(){
   if (entries.length){
     state.history.unshift({ id: uid(), date: Date.now(), routineId: s.routineId, routineName: s.routineName, entries });
     save();
+    state.autoBackups.unshift({ id: state.history[0].id, date: state.history[0].date, routineName: s.routineName, entry: JSON.parse(JSON.stringify(state.history[0])) });
+    if (state.autoBackups.length > 50) state.autoBackups.length = 50;
     const newest = state.history[0];
     const other = state.history.slice(1).find(o => sameDay(o, newest));
     if (other && confirm("Es gibt heute schon ein Training (" + fmtDate(other.date) + "). Zusammenführen?")){
@@ -610,6 +636,8 @@ function finishSession(){
       save();
     }
     const doneSets = entries.length;
+    const rows = s.items.map(it => { const ex = exerciseById(it.exerciseId); return { name: it.name, group: (ex && ex.group) || "", planned: it.sets, done: it.done.length }; });
+    summary = { routineName: s.routineName, date: Date.now(), rows, totalPlanned: rows.reduce((a,r)=>a+r.planned,0), totalDone: rows.reduce((a,r)=>a+r.done,0) };
     session = null;
     toast("Training gespeichert! 💪 " + doneSets + " Sätze");
     tab = "fortschritt";
@@ -618,6 +646,35 @@ function finishSession(){
     toast("Keine Sätze – nichts gespeichert.");
   }
   render();
+}
+
+function renderSummary(m){
+  const w = document.createElement("div");
+  const groups = {};
+  summary.rows.forEach(r => { if (r.done > 0 && r.group) groups[r.group] = (groups[r.group]||0) + r.done; });
+  const maxG = Math.max(1, ...Object.values(groups));
+  w.innerHTML = `
+    <h2>Training beendet 💪</h2>
+    <div class="card">
+      <div class="row" style="flex-wrap:wrap"><span class="pill">${esc(summary.routineName)}</span><span class="pill">${fmtDate(summary.date)}</span><span class="pill">✀ gespeichert</span></div>
+      <h3 style="margin-top:10px">Soll / Haben</h3>
+      <table>
+        <tr><th>Übung</th><th>Soll</th><th>Haben</th></tr>
+        ${summary.rows.map(r=>`<tr><td>${esc(r.name)}<div class="muted" style="font-size:.8rem">${esc(r.group)}</div></td><td class="kbd">${r.planned}</td><td class="kbd" style="${r.done>=r.planned?"color:var(--ok); font-weight:700":""}">${r.done}</td></tr>`).join("")}
+        <tr><td><b>Gesamt</b></td><td class="kbd"><b>${summary.totalPlanned}</b></td><td class="kbd"><b>${summary.totalDone}</b></td></tr>
+      </table>
+      <h3 style="margin-top:12px">Trainierte Muskelgruppen</h3>
+      ${Object.keys(groups).length ? Object.entries(groups).sort((a,b)=>b[1]-a[1]).map(([g,n])=>`
+        <div class="row" style="margin-bottom:6px; align-items:center">
+          <div style="width:96px">${esc(g)}</div>
+          <div style="flex:1; height:14px; background:var(--card2); border-radius:7px; overflow:hidden"><div style="width:${Math.round(n/maxG*100)}%; height:100%; background:linear-gradient(90deg,#ffb020,#ff8c42)"></div></div>
+          <div class="kbd" style="min-width:64px; text-align:right">${n} Sätze</div>
+        </div>`).join("") : '<div class="muted">Keine Sätze erfasst.</div>'}
+      <div class="muted" style="margin-top:8px">✀ Automatisch lokal gesichert (siehe „Daten → Automatische Sicherungen“).</div>
+      <button class="btn primary" id="btnSummaryOk" style="margin-top:8px">Fortschritt ansehen →</button>
+    </div>`;
+  m.appendChild(w);
+  $("#btnSummaryOk").onclick = () => { summary = null; tab = "fortschritt"; render(); };
 }
 
 /* ================= ÜBUNGEN ================= */
@@ -777,7 +834,7 @@ function renderRoutinen(m){
         const sc = it.springColor || ex.springColor || "gelb";
         return `<div class="list-item">
           <div><div class="title"><span class="dot" style="background:${colorById(sc).hex}"></span>${esc(ex.name)}</div>
-          <div class="muted">${it.sets} Sätze · ${it.time}s · ${it.reps||0} Wh · Pause ${it.rest}s</div></div>
+          <div class="muted">${colorById(sc).kg} kg · ${it.sets} Sätze · ${it.time}s · ${it.reps||0} Wh · Pause ${it.rest}s</div></div>
           <div class="row" style="gap:6px">
             <label style="margin:0">Feder</label><select style="width:auto" data-f="springColor" data-i="${i}">
               ${SPRING_COLORS.map(c=>`<option value="${c.id}" ${sc===c.id?"selected":""}>${c.name}</option>`).join("")}
@@ -851,7 +908,8 @@ function renderRoutinen(m){
       const totalMin = Math.round(r.items.reduce((a,it)=>a + it.sets*(it.time + it.rest),0)/60);
       return `<div class="list-item">
         <div><div class="title">${esc(r.name)}</div>
-        <div class="muted">${r.items.length} Übungen · ~${totalMin} Min${r.description?" · "+esc(r.description):""}</div></div>
+        <div class="muted">${r.items.length} Übungen · ~${totalMin} Min${r.description?" · "+esc(r.description):""}</div>
+        <div class="muted" style="margin-top:4px; font-size:.85rem">${r.items.map(it=>{ const ex = exerciseById(it.exerciseId); return ex ? `${esc(ex.name)}: ${it.sets}× ${it.time}s · ${colorById(it.springColor||ex.springColor).kg} kg · ${it.reps||0} Wh` : ""; }).filter(Boolean).join("<br>")}</div></div>
         <div class="row" style="gap:6px">
           <button class="btn small primary" data-go="${i}">▶</button>
           <button class="btn small" data-edit="${r.id}">✎</button>
@@ -892,7 +950,11 @@ function renderRoutinen(m){
 
 /* ================= FORTSCHRITT ================= */
 let chartEx = null;
+let summary = null;
+const MEAS_FIELDS = [["weight","Gewicht","kg"],["chest","Brust","cm"],["waist","Taille","cm"],["biceps","Bizeps","cm"],["hip","Hüfte","cm"],["thigh","Oberschenkel","cm"]];
+let measureMetric = "weight";
 let chartMetric = "kg";
+let ioPick = false;
 function renderFortschritt(m){
   const w = document.createElement("div");
   const totalSessions = state.history.length;
@@ -947,6 +1009,22 @@ function renderFortschritt(m){
     return { ex, maxKg, maxReps, last };
   }).filter(b => b.maxKg > 0 || b.maxReps > 0);
   const bestTable = bestRows.length ? `<table><tr><th>Übung</th><th>Max kg</th><th>Max Wh</th><th>Zuletzt</th></tr>${bestRows.map(b=>`<tr><td>${esc(b.ex.name)}</td><td class="kbd">${b.maxKg} kg</td><td class="kbd">${b.maxReps||"—"}</td><td class="kbd">${b.last ? b.last.kg+" kg · "+b.last.time+"s" : "—"}</td></tr>`).join("")}</table>` : "";
+  const mpts = (state.measurements || []).slice().reverse().map(mm => ({ date: mm.date, v: +mm[measureMetric] || 0 })).filter(p => p.v > 0);
+  let measChart = '<div class="muted">Diagramm: mindestens 2 Messungen erfassen.</div>';
+  if (mpts.length >= 2){
+    const W = 320, H = 110, pad = 16;
+    const mvals = mpts.map(p=>p.v);
+    const mmax = Math.max(...mvals), mmin = Math.min(...mvals);
+    const mpx = i => pad + i*(W-2*pad)/(mpts.length-1);
+    const mpy = v => H - pad - (v-mmin)*(H-2*pad)/((mmax-mmin)||1);
+    const mline = mpts.map((p,i)=>`${mpx(i)},${mpy(p.v)}`).join(" ");
+    const mf = MEAS_FIELDS.find(f=>f[0]===measureMetric) || ["?","?",""];
+    measChart = `<div class="muted">${esc(mf[1])} – Verlauf (${mpts.length} Messungen)</div>
+      <svg viewBox="0 0 ${W} ${H}" style="width:100%; margin-top:4px">
+        <polyline points="${mline}" fill="none" stroke="#ffb020" stroke-width="2.5" stroke-linejoin="round"/>
+        ${mpts.map((p,i)=>`<circle cx="${mpx(i)}" cy="${mpy(p.v)}" r="3" fill="#ffb020"/>`).join("")}
+      </svg>`;
+  }
   w.innerHTML = `
     <h2>Fortschritt</h2>
     <div class="card grid2" style="text-align:center">
@@ -961,6 +1039,22 @@ function renderFortschritt(m){
       <h3>Verlauf pro Übung</h3>
       <select id="chartSel">${state.exercises.map(ex=>`<option value="${ex.id}" ${ex.id===chartExId?"selected":""}>${esc(ex.name)}</option>`).join("")}</select>
       <div style="margin-top:10px">${chartHTML}</div>
+    </div>
+    <div class="card">
+      <h3>📏 Körpermessungen</h3>
+      <div class="muted" style="margin-bottom:8px">Fortschritt auch am Körper verfolgen – Felder frei lassen, die du nicht misst.</div>
+      <div class="row" style="flex-wrap:wrap; gap:8px; margin-bottom:8px; align-items:center">
+        <label style="margin:0">Gewicht</label><input type="number" id="mWeight" style="width:64px" step="0.1" min="0" placeholder="kg">
+        <label style="margin:0">Brust</label><input type="number" id="mChest" style="width:58px" step="0.5" min="0" placeholder="cm">
+        <label style="margin:0">Taille</label><input type="number" id="mWaist" style="width:58px" step="0.5" min="0" placeholder="cm">
+        <label style="margin:0">Bizeps</label><input type="number" id="mBiceps" style="width:58px" step="0.5" min="0" placeholder="cm">
+        <label style="margin:0">Hüfte</label><input type="number" id="mHip" style="width:58px" step="0.5" min="0" placeholder="cm">
+        <label style="margin:0">Oberschenkel</label><input type="number" id="mThigh" style="width:58px" step="0.5" min="0" placeholder="cm">
+        <button class="btn small primary" id="mSave">💾 Speichern</button>
+      </div>
+      <div style="margin-top:6px">${measChart}</div>
+      <select id="mSel" style="margin-top:6px">${MEAS_FIELDS.map(f=>`<option value="${f[0]}" ${measureMetric===f[0]?"selected":""}>${f[1]} (${f[2]})</option>`).join("")}</select>
+      ${(state.measurements||[]).length ? `<table style="margin-top:8px"><tr><th>Datum</th><th>Werte</th><th></th></tr>${state.measurements.slice(0,10).map(mm=>`<tr><td class="kbd">${new Date(mm.date).toLocaleDateString("de-DE")}</td><td class="kbd">${MEAS_FIELDS.filter(f=>mm[f[0]]>0).map(f=>f[1]+" "+mm[f[0]]+f[2]).join(" · ")}</td><td><button class="btn small danger" data-delmeas="${mm.date}">🗑</button></td></tr>`).join("")}</table>` : '<div class="muted" style="margin-top:6px">Noch keine Messungen gespeichert.</div>'}
     </div>
     <div class="card"><h3>Trainingsverlauf</h3>
       ${state.history.map(s=>{
@@ -995,6 +1089,20 @@ function renderFortschritt(m){
     target.entries.push(...s.entries);
     state.history = state.history.filter(h => h.id !== s.id);
     save(); render(); toast("Trainings zusammengeführt");
+  });
+  const mSaveBtn = $("#mSave");
+  if (mSaveBtn) mSaveBtn.onclick = () => {
+    const mm = { date: Date.now() };
+    MEAS_FIELDS.forEach(f => { const el = $("#m" + f[0].charAt(0).toUpperCase() + f[0].slice(1)); const v = el ? parseFloat(el.value) : NaN; if (v > 0) mm[f[0]] = v; });
+    if (Object.keys(mm).length === 1){ toast("Bitte mindestens einen Wert eingeben"); return; }
+    state.measurements.unshift(mm); save(); toast("Messung gespeichert"); render();
+  };
+  const mSel = $("#mSel");
+  if (mSel) mSel.onchange = () => { measureMetric = mSel.value; render(); };
+  w.querySelectorAll("[data-delmeas]").forEach(b => b.onclick = () => {
+    if (!confirm("Messung löschen?")) return;
+    state.measurements = state.measurements.filter(mm => String(mm.date) !== b.dataset.delmeas);
+    save(); render();
   });
 }
 
@@ -1064,6 +1172,20 @@ function renderDaten(m){
       <div class="muted" style="margin-bottom:8px">Lädt die neueste App-Version von GitHub Pages und startet neu. Installiert: v${APP_VERSION}.</div>
       <button class="btn primary" id="btnUpdate">🔄 Nach Updates suchen &amp; neu laden</button>
     </div>
+    <div class="card" style="border-color:var(--acc)">
+      <h3>⇄ Import / Export</h3>
+      <div class="muted" style="margin-bottom:8px">Ein Button – die App fragt, ob du importieren oder exportieren möchtest.</div>
+      <button class="btn primary" id="btnIO">⇄ Import oder Export?</button>
+      ${ioPick ? `
+      <div class="row" style="flex-wrap:wrap; margin-top:8px">
+        <button class="btn" data-io="import">⬆ Importieren (Backup zurückspielen)</button>
+        <button class="btn" data-io="share">📤 Export: Teilen (Cloud, Mail, Chat …)</button>
+        <button class="btn" data-io="local">💾 Export: lokal speichern (Download)</button>
+        <button class="btn" data-io="mail">📧 Export: per E-Mail</button>
+        <button class="btn small" data-io="cancel">Abbrechen</button>
+      </div>
+      <div class="muted" style="margin-top:6px">„Teilen“ nutzt das Teilen-Menü deines Geräts – damit geht der Export auch in deine Cloud (Drive, Dropbox …) oder E-Mail.</div>` : ""}
+    </div>
     <div class="card">
       <h3>Sicherung</h3>
       <div class="muted" style="margin-bottom:8px">Alle Daten liegen lokal in diesem Browser. <b>JSON</b> ist das vollständige Backup (Übungen, Pläne, Verlauf, Einstellungen) und das einzige Format, das sich wieder importieren lässt. CSV/TXT sind zum Ansehen in Excel bzw. Drucken.</div>
@@ -1080,6 +1202,17 @@ function renderDaten(m){
       <div class="muted" style="margin-top:6px">„Teilen" öffnet das Teilen-Menü deines Geräts (Drive, E-Mail, WhatsApp …). Wenn dein Gerät kein Teilen-Menü anbietet, wird direkt heruntergeladen – den Speicherort kannst du in den Browser-Einstellungen aktivieren („Vor jedem Download speichern unter … fragen"). Import ersetzt alle aktuellen Daten.</div>
     </div>
     <div class="card">
+      <h3>🗄 Automatische Sicherungen</h3>
+      <div class="muted" style="margin-bottom:8px">Jedes beendete Training wird automatisch <b>lokal auf diesem Gerät</b> gesichert (max. 50). Der Browser darf nicht direkt in GitHub-Ordner schreiben – für ein Cloud-Backup (z.&nbsp;B. Ordner „bullworker/backup“ in Drive) exportiere die Dateien einfach per „Teilen“ in deinen Cloud-Ordner.</div>
+      ${(state.autoBackups||[]).map(b=>`<div class="list-item">
+        <div><div class="title">${esc(b.routineName)}</div><div class="muted">${fmtDate(b.date)} · ${b.entry.entries.length} Sätze</div></div>
+        <div class="row" style="gap:6px">
+          <button class="btn small" data-bkdl="${b.id}" title="Herunterladen">⬇</button>
+          <button class="btn small" data-bkrs="${b.id}" title="In Verlauf wiederherstellen">↩</button>
+          <button class="btn small danger" data-bkdel="${b.id}" title="Löschen">🗑</button>
+        </div></div>`).join("") || '<div class="muted">Noch keine automatischen Sicherungen – sie entstehen bei jedem beendeten Training.</div>'}
+    </div>
+    <div class="card">
       <h3>Federfarben-Anpassung</h3>
       <div class="muted" style="margin-bottom:8px">Passe die kg-Werte deiner Federn an.</div>
       ${SPRING_COLORS.map((c,i)=>`<div class="row" style="margin-bottom:6px">
@@ -1093,21 +1226,40 @@ function renderDaten(m){
     </div>`;
   m.appendChild(w);
   $("#tglSound").onclick = () => { state.settings.sound = !state.settings.sound; save(); render(); };
-  $("#btnUpdate").onclick = async () => {
-    toast("Suche nach Updates …");
-    try {
-      if (navigator.serviceWorker){
-        const regs = await navigator.serviceWorker.getRegistrations();
-        await Promise.all(regs.map(r => r.update()));
-      }
-      if (window.caches){
-        const keys = await caches.keys();
-        await Promise.all(keys.map(k => caches.delete(k)));
-      }
-    } catch(e){}
-    toast("Update geladen – App startet neu …");
-    setTimeout(() => location.reload(), 700);
-  };
+  $("#btnUpdate").onclick = doAppUpdate;
+  $("#btnIO").onclick = () => { ioPick = !ioPick; render(); };
+  w.querySelectorAll("[data-bkdl]").forEach(b => b.onclick = () => {
+    const bk = (state.autoBackups||[]).find(x => x.id === b.dataset.bkdl);
+    if (!bk) return;
+    download("bullworker-training-" + new Date(bk.date).toISOString().slice(0,10) + ".json", JSON.stringify(bk.entry, null, 2), "application/json");
+    toast("Backup heruntergeladen");
+  });
+  w.querySelectorAll("[data-bkrs]").forEach(b => b.onclick = () => {
+    const bk = (state.autoBackups||[]).find(x => x.id === b.dataset.bkrs);
+    if (!bk) return;
+    if (!confirm("Dieses Training wieder in den Verlauf übernehmen?")) return;
+    if (!state.history.some(h => h.id === bk.id)) state.history.unshift(JSON.parse(JSON.stringify(bk.entry)));
+    save(); render(); toast("Wiederhergestellt");
+  });
+  w.querySelectorAll("[data-bkdel]").forEach(b => b.onclick = () => {
+    if (!confirm("Automatische Sicherung löschen?")) return;
+    state.autoBackups = state.autoBackups.filter(x => x.id !== b.dataset.bkdel);
+    save(); render();
+  });
+  w.querySelectorAll("[data-io]").forEach(b => b.onclick = () => {
+    const k = b.dataset.io;
+    ioPick = false;
+    if (k === "import") $("#fileImport").click();
+    else if (k === "share") $("#btnExport").onclick();
+    else if (k === "local") $("#btnDownload").onclick();
+    else if (k === "mail"){
+      const name = "bullworker-backup-" + new Date().toISOString().slice(0,10) + ".json";
+      try { download(name, JSON.stringify(state, null, 2), "application/json"); } catch(e){}
+      window.location.href = "mailto:?subject=" + encodeURIComponent("Bullworker-Backup") + "&body=" + encodeURIComponent("Anbei mein Bullworker-Backup vom " + new Date().toLocaleDateString("de-DE") + ". Bitte die heruntergeladene Datei anhängen: " + name);
+      toast("E-Mail geöffnet – Backup-Datei anhängen 📎");
+    }
+    render();
+  });
   const pSex = $("#pSex");
   if (pSex){
     const updProfile = () => {
@@ -1149,7 +1301,11 @@ function renderDaten(m){
         const data = JSON.parse(rd.result);
         if (!data.exercises || !data.routines) throw new Error();
         if (!confirm("Backup importieren? Alle aktuellen Daten werden ersetzt!")) return;
-        state = data; save(); toast("Import erfolgreich"); render();
+        state = data;
+        if (!state.profile) state.profile = { sex:"m", height:175, weight:75, age:30 };
+        if (!state.measurements) state.measurements = [];
+        if (!state.autoBackups) state.autoBackups = [];
+        save(); toast("Import erfolgreich"); render();
       } catch(err){ toast("Ungültige Datei"); }
     };
     rd.readAsText(f);
