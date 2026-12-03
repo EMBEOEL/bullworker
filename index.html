@@ -81,7 +81,7 @@ hr.sep{border:none; border-top:1px solid var(--line); margin:12px 0}
 </head>
 <body>
 <header>
-  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.10</span><button class="btn small" id="btnUpdateTop" style="margin-left:6px" title="Nach Updates suchen &amp; neu laden">🔄</button><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
+  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.11</span><button class="btn small" id="btnUpdateTop" style="margin-left:6px" title="Nach Updates suchen &amp; neu laden">🔄</button><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
   <nav id="nav"></nav>
 </header>
 <main id="main"></main>
@@ -94,10 +94,15 @@ const $ = s => document.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const APP_VERSION = "1.10";
+const APP_VERSION = "1.11";
 const verPill = document.getElementById("verPill"); if (verPill) verPill.textContent = "v" + APP_VERSION;
 const updTop = document.getElementById("btnUpdateTop"); if (updTop) updTop.onclick = () => doAppUpdate();
 function fmtTime(sec){ sec = Math.max(0, Math.round(sec)); const m = Math.floor(sec/60), s = sec%60; return m + ":" + String(s).padStart(2,"0"); }
+function sessionTimes(s){
+  const total = (Date.now() - (s.startedAt || Date.now()))/1000;
+  const pausedMs = (s.pausedTotal || 0) + (s.pauseStart ? Date.now() - s.pauseStart : 0);
+  return { total, active: Math.max(0, total - pausedMs/1000) };
+}
 function fmtDate(ts){ const d = new Date(ts); return d.toLocaleDateString("de-DE",{weekday:"short", day:"2-digit", month:"2-digit", year:"numeric"}) + " · " + d.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}); }
 function toast(msg){ const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._to); t._to = setTimeout(()=>t.classList.remove("show"), 2200); }
 function download(name, text, mime){ const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + text],{type: mime || "application/json"})); a.download = name; a.click(); URL.revokeObjectURL(a.href); }
@@ -376,7 +381,7 @@ function startSession(routine){
     };
   }).filter(Boolean);
   if (!items.length){ toast("Trainingsplan enthält keine gültigen Übungen"); return; }
-  session = { routineId: routine.id, routineName: routine.name, items, idx: 0, phase: "idle", remaining: 0, timerId: null, startedAt: Date.now() };
+  session = { routineId: routine.id, routineName: routine.name, items, idx: 0, phase: "idle", remaining: 0, timerId: null, startedAt: Date.now(), pausedTotal: 0, pauseStart: null };
   tab = "start";
   render();
 }
@@ -427,7 +432,7 @@ function renderSession(m){
 
   card.innerHTML = `
     <div class="card">
-      <div class="row"><span class="pill">${esc(s.routineName)}</span><span class="pill">Übung ${s.idx+1}/${s.items.length}</span><span class="pill">${doneSets}/${totalSets} Sätze</span><span class="pill">≈ ${kcalFor(s.items.flatMap(i=>i.done))} kcal</span>
+      <div class="row" style="flex-wrap:wrap"><span class="pill">${esc(s.routineName)}</span><span class="pill">Übung ${s.idx+1}/${s.items.length}</span><span class="pill">${doneSets}/${totalSets} Sätze</span><span class="pill">🔥 ≈ ${kcalFor(s.items.flatMap(i=>i.done))} kcal</span><span class="pill">⏱ Training <b id="tActive">${fmtTime(sessionTimes(s).active)}</b></span><span class="pill">Gesamt <b id="tTotal">${fmtTime(sessionTimes(s).total)}</b></span>
       <div class="flexgrow"></div>
       <button class="btn small good" id="btnEndSave">💾 Beenden & Speichern</button>
       <button class="btn small" id="btnSkipEx">⏭ Übung überspringen</button>
@@ -438,7 +443,7 @@ function renderSession(m){
         ${it.image ? `<img class="exthumb" src="${it.image}" alt="">` : `<div class="exthumb">${esc(it.emoji||"💪")}</div>`}
         <div class="muted flexgrow" style="line-height:1.5">${esc(it.desc||"")}</div>
       </div>
-      <div class="muted" style="margin-top:6px">Sätze gesamt: ${it.sets} \u00b7 erledigt: ${it.done.length}</div>
+      <div class="muted" style="margin-top:6px">Sätze gesamt: ${it.sets} \u00b7 erledigt: ${it.done.length} · 🔥 diese Übung: ≈ ${kcalFor(it.done)} kcal</div>
       <div style="margin-top:10px"><label>Federfarbe w\u00e4hlen</label>
         <div class="row" style="margin-top:4px; gap:6px">
           ${SPRING_COLORS.map(c=>`<button class="btn small" data-spring="${c.id}" style="${c.id===it.springColor?"border-color:#fff; font-weight:700;":""}"><span class="dot" style="background:${c.hex}"></span>${c.kg} kg</button>`).join("")}
@@ -551,11 +556,13 @@ function startTimer(seconds, phase){
 function pauseTimer(){
   if (!session || !session.timerId) return;
   stopTimer();
+  session.pauseStart = Date.now();
   session.paused = true;
   render();
 }
 function resumeTimer(){
   if (!session || !session.paused) return;
+  if (session.pauseStart){ session.pausedTotal = (session.pausedTotal || 0) + (Date.now() - session.pauseStart); session.pauseStart = null; }
   session.paused = false;
   session.timerEnd = Date.now() + session.remaining*1000;
   runCountdown(false);
@@ -571,6 +578,8 @@ function stopTimer(){ if (session && session.timerId){ clearInterval(session.tim
 function tickDisplay(){
   const el = $("#timerDisp");
   if (el) el.textContent = fmtTime(session.remaining);
+  const ta = $("#tActive"), tt = $("#tTotal");
+  if (ta && tt){ const st = sessionTimes(session); ta.textContent = fmtTime(st.active); tt.textContent = fmtTime(st.total); }
   const circle = document.querySelector(".timercircle");
   if (circle) circle.classList.toggle("urgent", (session.phase === "rest" && session.remaining <= 10) || (session.phase === "work" && session.remaining <= 5));
   const whole = Math.ceil(session.remaining);
@@ -637,7 +646,7 @@ function finishSession(){
     }
     const doneSets = entries.length;
     const rows = s.items.map(it => { const ex = exerciseById(it.exerciseId); return { name: it.name, group: (ex && ex.group) || "", planned: it.sets, done: it.done.length }; });
-    summary = { routineName: s.routineName, date: Date.now(), rows, totalPlanned: rows.reduce((a,r)=>a+r.planned,0), totalDone: rows.reduce((a,r)=>a+r.done,0) };
+    summary = { routineName: s.routineName, date: Date.now(), rows, totalPlanned: rows.reduce((a,r)=>a+r.planned,0), totalDone: rows.reduce((a,r)=>a+r.done,0), kcal: kcalFor(entries) };
     session = null;
     toast("Training gespeichert! 💪 " + doneSets + " Sätze");
     tab = "fortschritt";
@@ -657,6 +666,7 @@ function renderSummary(m){
     <h2>Training beendet 💪</h2>
     <div class="card">
       <div class="row" style="flex-wrap:wrap"><span class="pill">${esc(summary.routineName)}</span><span class="pill">${fmtDate(summary.date)}</span><span class="pill">✀ gespeichert</span></div>
+      <div id="sumKcal" style="font-size:1.5rem; font-weight:800; margin-top:8px">🔥 ≈ ${summary.kcal} kcal verbraucht</div>
       <h3 style="margin-top:10px">Soll / Haben</h3>
       <table>
         <tr><th>Übung</th><th>Soll</th><th>Haben</th></tr>
@@ -1027,6 +1037,11 @@ function renderFortschritt(m){
       </svg>`;
   }
   const em = editMeas != null ? (state.measurements || []).find(mm => String(mm.date) === String(editMeas)) : null;
+  const lastW = (state.measurements || []).find(mm => mm.weight > 0);
+  const bmiWeight = lastW ? lastW.weight : (state.profile && state.profile.weight) || 75;
+  const bmiH = (state.profile && state.profile.height) || 175;
+  const bmi = bmiWeight / Math.pow(bmiH/100, 2);
+  const bmiCat = bmi < 18.5 ? "Untergewicht" : bmi < 25 ? "Normalgewicht" : bmi < 30 ? "Übergewicht" : "Adipositas";
   w.innerHTML = `
     <h2>Fortschritt</h2>
     <div class="card grid2" style="text-align:center">
@@ -1045,6 +1060,7 @@ function renderFortschritt(m){
     <div class="card">
       <h3>📏 Körpermessungen</h3>
       <div class="muted" style="margin-bottom:8px">Fortschritt auch am Körper verfolgen – Felder frei lassen, die du nicht misst.</div>
+      <div class="muted" id="bmiLine" style="margin-bottom:8px">BMI: <b style="color:var(--acc)">${bmi.toFixed(1)}</b> (${bmiCat}) – aus ${lastW ? "letzter Messung" : "Profil-Gewicht"} ${bmiWeight} kg bei ${bmiH} cm Körpergröße</div>
       <div class="row" style="flex-wrap:wrap; gap:8px; margin-bottom:8px; align-items:center">
         ${em ? `<div class="muted" style="width:100%">✎ Bearbeite Messung vom ${new Date(em.date).toLocaleDateString("de-DE")}</div>` : ""}
         <label style="margin:0">Gewicht</label><input type="number" id="mWeight" style="width:64px" step="0.1" min="0" placeholder="kg" value="${em && em.weight ? em.weight : ""}">
@@ -1058,7 +1074,7 @@ function renderFortschritt(m){
       </div>
       <div style="margin-top:6px">${measChart}</div>
       <select id="mSel" style="margin-top:6px">${MEAS_FIELDS.map(f=>`<option value="${f[0]}" ${measureMetric===f[0]?"selected":""}>${f[1]} (${f[2]})</option>`).join("")}</select>
-      ${(state.measurements||[]).length ? `<table style="margin-top:8px"><tr><th>Datum</th><th>Werte</th><th></th></tr>${state.measurements.slice(0,10).map(mm=>`<tr><td class="kbd">${new Date(mm.date).toLocaleDateString("de-DE")}</td><td class="kbd">${MEAS_FIELDS.filter(f=>mm[f[0]]>0).map(f=>f[1]+" "+mm[f[0]]+f[2]).join(" · ")}</td><td><button class="btn small" data-editmeas="${mm.date}" title="Bearbeiten">✎</button><button class="btn small danger" data-delmeas="${mm.date}" title="Löschen">🗑</button></td></tr>`).join("")}</table>` : '<div class="muted" style="margin-top:6px">Noch keine Messungen gespeichert.</div>'}
+      ${(state.measurements||[]).length ? `<table style="margin-top:8px"><tr><th>Datum</th><th>Werte</th><th></th></tr>${state.measurements.slice(0,10).map(mm=>`<tr><td class="kbd">${new Date(mm.date).toLocaleDateString("de-DE")}</td><td class="kbd">${MEAS_FIELDS.filter(f=>mm[f[0]]>0).map(f=>f[1]+" "+mm[f[0]]+f[2]).join(" · ")}${mm.weight>0 ? " · BMI " + (mm.weight/Math.pow(((state.profile&&state.profile.height)||175)/100,2)).toFixed(1) : ""}</td><td><button class="btn small" data-editmeas="${mm.date}" title="Bearbeiten">✎</button><button class="btn small danger" data-delmeas="${mm.date}" title="Löschen">🗑</button></td></tr>`).join("")}</table>` : '<div class="muted" style="margin-top:6px">Noch keine Messungen gespeichert.</div>'}
     </div>
     <div class="card"><h3>Trainingsverlauf</h3>
       ${state.history.map(s=>{

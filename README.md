@@ -21,6 +21,7 @@ Trainingsapp für den Bullworker – eine einzige Datei (`index.html`), läuft o
 - **Körpermessungen (v1.9/v1.10)**: Gewicht, Brust, Taille, Bizeps, Hüfte, Oberschenkel – mit Verlaufsdiagramm, Auswahl der Metrik und **editierbaren Einträgen** (✎)
 - **Import/Export-Button (v1.9)**: fragt bei Klick, ob importiert oder exportiert wird; Export-Ziele: Teilen-Menü (Cloud/Mail/Chat), lokaler Download oder E-Mail
 - **Update-Button (v1.9)**: sichtbar direkt in der Kopfzeile (🔄) und unter „Daten → App-Update“
+- **Neu in v1.11**: **BMI** bei den Körpermessungen (aus letzter Messung oder Profil-Gewicht, inkl. Einordnung und BMI je Messung in der Tabelle); während des Trainings Anzeige von **Trainingszeit** (ohne Pausen) und **Gesamtzeit** (live); **Kalorienverbrauch je Übung** und im Kopf; beim Beenden die **gesamten verbrauchten Kalorien** der Einheit
 - **Kalorien-Schätzung (v1.4)**: über Profil (Geschlecht, Alter, Körpergröße, Gewicht) – Formel nach Mifflin-St-Jeor
 - **Bestleistungen (v1.4)**: pro Übung höchstes Gewicht und höchste Wiederholungszahl, Diagramm umschaltbar zwischen kg und Wiederholungen
 - **Trainings zusammenführen (v1.4)**: mehrere Trainings am selben Tag automatisch oder per Button zusammenführen
