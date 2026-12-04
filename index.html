@@ -12,6 +12,8 @@
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Bullworker Trainer</title>
+<meta name="author" content="eMBeOeL">
+<!-- Copyright © 2025 eMBeOeL. Alle Rechte vorbehalten. Inhalt kopiergeschützt. -->
 <style>
 :root{
   --bg:#0f1420; --card:#1a2233; --card2:#222c42; --line:#2e3a55;
@@ -77,14 +79,17 @@ th{color:var(--mut); font-weight:600; font-size:.75rem}
 .exthumb{width:52px; height:52px; border-radius:12px; object-fit:cover; background:var(--card2); border:1px solid var(--line); display:flex; align-items:center; justify-content:center; font-size:1.5rem; flex:0 0 auto}
 hr.sep{border:none; border-top:1px solid var(--line); margin:12px 0}
 @media (max-width:520px){ .grid3,.grid4{grid-template-columns:1fr 1fr} }
+#copyFooter{text-align:center; padding:12px 0 20px; font-size:.8rem; color:var(--mut); letter-spacing:.4px}
+.setok{color:var(--ok); font-weight:800; margin-left:3px; font-size:.95rem}
 </style>
 </head>
 <body>
 <header>
-  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.11</span><button class="btn small" id="btnUpdateTop" style="margin-left:6px" title="Nach Updates suchen &amp; neu laden">🔄</button><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
+  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.12</span><button class="btn small" id="btnUpdateTop" style="margin-left:6px" title="Nach Updates suchen &amp; neu laden">🔄</button><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
   <nav id="nav"></nav>
 </header>
 <main id="main"></main>
+<div id="copyFooter">Copyright © <span id="copyYear"></span> by eMBeOeL</div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -94,9 +99,16 @@ const $ = s => document.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const APP_VERSION = "1.11";
+const APP_VERSION = "1.12";
 const verPill = document.getElementById("verPill"); if (verPill) verPill.textContent = "v" + APP_VERSION;
 const updTop = document.getElementById("btnUpdateTop"); if (updTop) updTop.onclick = () => doAppUpdate();
+const APP_COPYRIGHT = "Copyright © " + new Date().getFullYear() + " by eMBeOeL";
+const copyYear = document.getElementById("copyYear"); if (copyYear) copyYear.textContent = new Date().getFullYear();
+const _cpField = t => t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
+const _cpBlock = e => { if (!_cpField(e.target)){ e.preventDefault(); toast(APP_COPYRIGHT + " \u2013 Inhalt ist kopiergesch\u00fctzt"); } };
+document.addEventListener("copy", _cpBlock);
+document.addEventListener("cut", _cpBlock);
+document.addEventListener("contextmenu", e => { if (!_cpField(e.target)){ e.preventDefault(); toast(APP_COPYRIGHT); } });
 function fmtTime(sec){ sec = Math.max(0, Math.round(sec)); const m = Math.floor(sec/60), s = sec%60; return m + ":" + String(s).padStart(2,"0"); }
 function sessionTimes(s){
   const total = (Date.now() - (s.startedAt || Date.now()))/1000;
@@ -470,7 +482,7 @@ function renderSession(m){
         const doneAll = x.done.length >= x.sets;
         return `<div class="list-item" style="${i===s.idx?"border-color:var(--acc);":""}${doneAll?"opacity:.6;":""}">
           ${x.image ? `<img class="exthumb" style="width:42px; height:42px" src="${x.image}" alt="">` : `<div class="exthumb" style="width:42px; height:42px; font-size:1.1rem">${esc(x.emoji||"💪")}</div>`}
-          <div class="flexgrow"><div class="title">${esc(x.name)} ${doneAll?"✓":""}</div>
+          <div class="flexgrow"><div class="title">${esc(x.name)} ${'<span class="setok">✓</span>'.repeat(x.done.length)} ${doneAll?'<span class="pill" style="background:var(--ok); color:#08130d; border-color:var(--ok); font-size:.72rem; padding:1px 8px">erledigt</span>':""}</div>
           <div class="muted">Sätze: ${x.done.length}/${x.sets} · ${x.time}s · ${x.reps||0} Wh</div></div>
           ${i===s.idx?'<span class="pill" style="border-color:var(--acc); color:var(--acc)">aktuell</span>':""}
         </div>`;
@@ -1038,8 +1050,9 @@ function renderFortschritt(m){
   }
   const em = editMeas != null ? (state.measurements || []).find(mm => String(mm.date) === String(editMeas)) : null;
   const lastW = (state.measurements || []).find(mm => mm.weight > 0);
-  const bmiWeight = lastW ? lastW.weight : (state.profile && state.profile.weight) || 75;
-  const bmiH = (state.profile && state.profile.height) || 175;
+  const bmiWeight = lastW ? lastW.weight : (state.profile && +state.profile.weight) || 0;
+  const bmiH = (state.profile && +state.profile.height) || 0;
+  const bmiOk = bmiWeight > 0 && bmiH > 0;
   const bmi = bmiWeight / Math.pow(bmiH/100, 2);
   const bmiCat = bmi < 18.5 ? "Untergewicht" : bmi < 25 ? "Normalgewicht" : bmi < 30 ? "Übergewicht" : "Adipositas";
   w.innerHTML = `
@@ -1060,7 +1073,7 @@ function renderFortschritt(m){
     <div class="card">
       <h3>📏 Körpermessungen</h3>
       <div class="muted" style="margin-bottom:8px">Fortschritt auch am Körper verfolgen – Felder frei lassen, die du nicht misst.</div>
-      <div class="muted" id="bmiLine" style="margin-bottom:8px">BMI: <b style="color:var(--acc)">${bmi.toFixed(1)}</b> (${bmiCat}) – aus ${lastW ? "letzter Messung" : "Profil-Gewicht"} ${bmiWeight} kg bei ${bmiH} cm Körpergröße</div>
+      ${bmiOk ? `<div class="muted" id="bmiLine" style="margin-bottom:8px">BMI: <b style="color:var(--acc)">${bmi.toFixed(1)}</b> (${bmiCat}) – aus ${lastW ? "letzter Messung" : "Profil-Gewicht"} ${bmiWeight} kg bei ${bmiH} cm Körpergröße</div>` : `<div class="muted" id="bmiLine" style="margin-bottom:8px; color:var(--acc)">BMI: Bitte zuerst Gewicht und Körpergröße ausfüllen (Daten → Profil, oder hier eine Messung mit Gewicht speichern).</div>`}
       <div class="row" style="flex-wrap:wrap; gap:8px; margin-bottom:8px; align-items:center">
         ${em ? `<div class="muted" style="width:100%">✎ Bearbeite Messung vom ${new Date(em.date).toLocaleDateString("de-DE")}</div>` : ""}
         <label style="margin:0">Gewicht</label><input type="number" id="mWeight" style="width:64px" step="0.1" min="0" placeholder="kg" value="${em && em.weight ? em.weight : ""}">
@@ -1183,8 +1196,8 @@ function renderDaten(m){
           <option value="w" ${state.profile.sex==="w"?"selected":""}>Weiblich</option>
         </select>
         <label style="margin:0">Alter</label><input type="number" id="pAge" style="width:64px" min="5" max="120" value="${state.profile.age}">
-        <label style="margin:0">Größe</label><input type="number" id="pHeight" style="width:70px" min="80" max="250" value="${state.profile.height}"> <span class="muted">cm</span>
-        <label style="margin:0">Gewicht</label><input type="number" id="pWeight" style="width:70px" min="20" max="400" value="${state.profile.weight}"> <span class="muted">kg</span>
+        <label style="margin:0">Größe</label><input type="number" id="pHeight" style="width:70px" min="80" max="250" required placeholder="z. B. 180" value="${state.profile.height}"> <span class="muted">cm</span>
+        <label style="margin:0">Gewicht</label><input type="number" id="pWeight" style="width:70px" min="20" max="400" required placeholder="z. B. 80" value="${state.profile.weight}"> <span class="muted">kg</span>
       </div>
     </div>
     <div class="card">
@@ -1295,13 +1308,18 @@ function renderDaten(m){
   const pSex = $("#pSex");
   if (pSex){
     const updProfile = () => {
+      const hRaw = $("#pHeight").value, wRaw = $("#pWeight").value;
+      if (!hRaw || !wRaw || parseInt(hRaw) <= 0 || parseInt(wRaw) <= 0){
+        $("#pHeight").value = state.profile.height; $("#pWeight").value = state.profile.weight;
+        toast("Gewicht und Körpergröße dürfen nicht leer sein"); return;
+      }
       state.profile = {
         sex: pSex.value,
         age: clamp(parseInt($("#pAge").value) || 30, 5, 120),
-        height: clamp(parseInt($("#pHeight").value) || 175, 80, 250),
-        weight: clamp(parseInt($("#pWeight").value) || 75, 20, 400)
+        height: clamp(parseInt(hRaw), 80, 250),
+        weight: clamp(parseInt(wRaw), 20, 400)
       };
-      save(); toast("Profil gespeichert – Kalorien neu berechnet");
+      save(); render(); toast("Profil gespeichert – Kalorien neu berechnet");
     };
     pSex.onchange = updProfile;
     $("#pAge").onchange = updProfile;
