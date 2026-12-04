@@ -85,11 +85,11 @@ hr.sep{border:none; border-top:1px solid var(--line); margin:12px 0}
 </head>
 <body>
 <header>
-  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.12</span><button class="btn small" id="btnUpdateTop" style="margin-left:6px" title="Nach Updates suchen &amp; neu laden">🔄</button><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
+  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.13</span><button class="btn small" id="btnUpdateTop" style="margin-left:6px" title="Nach Updates suchen &amp; neu laden">🔄</button><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
   <nav id="nav"></nav>
 </header>
 <main id="main"></main>
-<div id="copyFooter">Copyright © <span id="copyYear"></span> by eMBeOeL</div>
+<div id="copyFooter">Copyright © <span id="copyYear"></span> by eMBeOeL · Alle Rechte vorbehalten</div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -99,10 +99,10 @@ const $ = s => document.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const APP_VERSION = "1.12";
+const APP_VERSION = "1.13";
 const verPill = document.getElementById("verPill"); if (verPill) verPill.textContent = "v" + APP_VERSION;
 const updTop = document.getElementById("btnUpdateTop"); if (updTop) updTop.onclick = () => doAppUpdate();
-const APP_COPYRIGHT = "Copyright © " + new Date().getFullYear() + " by eMBeOeL";
+const APP_COPYRIGHT = "Copyright © " + new Date().getFullYear() + " by eMBeOeL · Alle Rechte vorbehalten";
 const copyYear = document.getElementById("copyYear"); if (copyYear) copyYear.textContent = new Date().getFullYear();
 const _cpField = t => t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
 const _cpBlock = e => { if (!_cpField(e.target)){ e.preventDefault(); toast(APP_COPYRIGHT + " \u2013 Inhalt ist kopiergesch\u00fctzt"); } };
