@@ -90,7 +90,7 @@ hr.sep{border:none; border-top:1px solid var(--line); margin:12px 0}
 </head>
 <body>
 <header>
-  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.14</span><button class="btn small" id="btnUpdateTop" style="margin-left:6px" title="Nach Updates suchen &amp; neu laden">🔄</button><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
+  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.15</span><button class="btn small" id="btnUpdateTop" style="margin-left:6px" title="Nach Updates suchen &amp; neu laden">🔄</button><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
   <nav id="nav"></nav>
 </header>
 <main id="main"></main>
@@ -104,7 +104,7 @@ const $ = s => document.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const APP_VERSION = "1.14";
+const APP_VERSION = "1.15";
 const verPill = document.getElementById("verPill"); if (verPill) verPill.textContent = "v" + APP_VERSION;
 const updTop = document.getElementById("btnUpdateTop"); if (updTop) updTop.onclick = () => doAppUpdate();
 const APP_COPYRIGHT = "Copyright © by eMBeOeL " + new Date().getFullYear() + " – unterstützt von Vibe. Alle Rechte vorbehalten.";
@@ -172,7 +172,17 @@ function defaultExercises(){
     E("Bauchpressen","Bauch","gruen",10,3,"Kompression im Sitzen, Bauch anspannen"),
     E("Beinpresse","Beine","blau",12,3,"Beine gegen Bow drücken"),
     E("Kniebeuge-Kompression","Beine","blau",10,2,"Bow zwischen Beinen drücken"),
-    E("Wadendruck","Waden","gruen",12,2,"Fußballen gegen Bow drücken")
+    E("Wadendruck","Waden","gruen",12,2,"Fußballen gegen Bow drücken"),
+    E("Schrägbank-Kompression","Brust","rot",10,3,"Expander schräg nach oben zur Brust drücken"),
+    E("Ruderzug","Rücken","gruen",10,3,"Ellbogen nach hinten ziehen, Schulterblätter zusammen"),
+    E("Seitheben","Schultern","gelb",10,3,"Arme seitlich gegen den Widerstand heben"),
+    E("Umgekehrter Bizeps-Curl","Arme","rot",8,3,"Handflächen nach unten, Unterarme beugen"),
+    E("Handgelenkszug","Arme","gelb",8,2,"Unterarme und Handgelenke gegen die Feder drücken"),
+    E("Bauchkompression stehend","Bauch","gruen",10,3,"Im Stehen gegen den Bow drücken, Bauch anspannen"),
+    E("Seitliche Bauchkompression","Bauch","gruen",10,2,"Seitwärts komprimieren für die schrägen Bauchmuskeln"),
+    E("Beinstrecken","Beine","blau",10,3,"Sitzend Bein gegen den Widerstand durchstrecken"),
+    E("Beinbeuger","Beine","blau",10,3,"Ferse Richtung Gesäß gegen Widerstand ziehen"),
+    E("Innenschenkel-Kompression","Beine","blau",12,3,"Bow zwischen den Knien drücken für die Innenschenkel")
   ];
 }
 
@@ -198,6 +208,13 @@ if (!state.migratedAuto){
 if (!state.migratedV3){
   state.exercises.forEach(e => { if (!e.emoji) e.emoji = GROUP_EMOJI[e.group] || "💪"; if (e.image === undefined) e.image = null; });
   state.migratedV3 = true;
+  save();
+}
+
+if (!state.migratedV4){
+  const have = new Set(state.exercises.map(e => e.name));
+  defaultExercises().forEach(e => { if (!have.has(e.name)) state.exercises.push(e); });
+  state.migratedV4 = true;
   save();
 }
 
@@ -773,6 +790,10 @@ function renderUebungen(m){
     <div class="card">
       <div class="row">
         <button class="btn primary" id="btnNewEx">+ Neue Übung</button>
+        <select id="exGroup" style="width:auto">
+          <option value="">Alle Muskelgruppen</option>
+          ${[...new Set(state.exercises.map(e=>e.group||"").filter(Boolean))].map(g=>`<option value="${g}">${g}</option>`).join("")}
+        </select>
         <input id="exSearch" placeholder="🔍 Übungen durchsuchen..." style="flex:1; min-width:160px">
       </div>
       <div id="exList" style="margin-top:12px"></div>
@@ -781,7 +802,8 @@ function renderUebungen(m){
 
   const renderList = () => {
     const q = ($("#exSearch").value||"").toLowerCase();
-    const items = state.exercises.filter(ex => (ex.name+" "+(ex.group||"")).toLowerCase().includes(q));
+    const gSel = $("#exGroup") ? $("#exGroup").value : "";
+    const items = state.exercises.filter(ex => (!gSel || (ex.group||"") === gSel) && (ex.name+" "+(ex.group||"")).toLowerCase().includes(q));
     $("#exList").innerHTML = items.map(ex=>{
       const col = colorById(ex.springColor);
       const used = state.routines.some(r=>r.items.some(i=>i.exerciseId===ex.id));
@@ -805,6 +827,7 @@ function renderUebungen(m){
   };
   renderList();
   $("#exSearch").oninput = renderList;
+  const exGroupSel = $("#exGroup"); if (exGroupSel) exGroupSel.onchange = renderList;
 
   $("#btnNewEx").onclick = () => { editEx = { id:null, name:"", group:"", springColor:"gelb", defaultTime:10, defaultReps:5, sets:3, rest:30, notes:"", emoji:"💪", image:null }; render(); };
   if (editEx){
@@ -843,6 +866,10 @@ function renderRoutinen(m){
         <h3>Übungen im Trainingsplan</h3>
         <div id="rtItems"></div>
         <div class="row" style="margin-top:8px">
+          <select id="rGroupSel" style="width:auto">
+            <option value="">Alle Gruppen</option>
+            ${[...new Set(state.exercises.map(e=>e.group||"").filter(Boolean))].map(g=>`<option value="${g}">${g}</option>`).join("")}
+          </select>
           <input id="rSearch" placeholder="🔍 Übung suchen..." style="flex:1; min-width:140px">
           <select id="rAddSel" style="flex:1">
             ${state.exercises.map(ex=>`<option value="${ex.id}">${esc(ex.name)} (${esc(ex.group||"")})</option>`).join("")}
@@ -885,15 +912,21 @@ function renderRoutinen(m){
           : clamp(isNaN(v) ? (f === "rest" ? 30 : 10) : v, f === "rest" ? 5 : 1, 600);
         renderItems();
       });
-      const rSearch = $("#rSearch");
-      if (rSearch) rSearch.oninput = () => {
-        const q = rSearch.value.toLowerCase();
+      const applyExFilter = () => {
+        const q = ($("#rSearch").value||"").toLowerCase();
+        const g = $("#rGroupSel") ? $("#rGroupSel").value : "";
         $("#rAddSel").querySelectorAll("option").forEach(o => {
-          o.style.display = o.textContent.toLowerCase().includes(q) ? "" : "none";
+          const ex = exerciseById(o.value);
+          const ok = (!g || (ex && (ex.group||"")) === g) && o.textContent.toLowerCase().includes(q);
+          o.style.display = ok ? "" : "none";
         });
         const first = [...$("#rAddSel").options].find(o => o.style.display !== "none");
         if (first) $("#rAddSel").value = first.value;
       };
+      const rSearch = $("#rSearch");
+      if (rSearch) rSearch.oninput = applyExFilter;
+      const rGroupSel = $("#rGroupSel");
+      if (rGroupSel) rGroupSel.onchange = applyExFilter;
       $("#rtItems").querySelectorAll("[data-up]").forEach(b=>b.onclick=()=>{ const i=+b.dataset.up; [r.items[i-1],r.items[i]]=[r.items[i],r.items[i-1]]; renderItems(); });
       $("#rtItems").querySelectorAll("[data-down]").forEach(b=>b.onclick=()=>{ const i=+b.dataset.down; [r.items[i+1],r.items[i]]=[r.items[i],r.items[i+1]]; renderItems(); });
       $("#rtItems").querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{ r.items.splice(+b.dataset.rm,1); renderItems(); });
@@ -926,9 +959,17 @@ function renderRoutinen(m){
     <div class="card">
       <div class="row">
         <button class="btn primary" id="btnNewRt">+ Neuer Trainingsplan</button>
-        <button class="btn" id="btnNewGK">🧍 Ganzkörper-Vorlage erstellen</button>
       </div>
-      <div class="muted" style="margin-top:8px">Die Ganzkörper-Vorlage füllt eine neue Routine automatisch mit Übungen für Brust, Rücken, Schultern, Arme, Bauch und Beine.</div>
+      <h3 style="margin-top:12px">💡 Trainingsplan-Vorschläge</h3>
+      <div class="muted" style="margin-top:4px">Vorschlag antippen – der Plan öffnet sich direkt zum Bearbeiten: Übungen entnehmen (✕), Sätze ändern, Reihenfolge verschieben, Feder/Zeit anpassen. Erst „💾 Speichern“ legt ihn ab.</div>
+      <div class="row" style="flex-wrap:wrap; margin-top:8px">
+        <button class="btn primary" id="btnNewGK">💪 Ganzkörper</button>
+        <button class="btn" data-suggest="oberkoerper">🏋️ Oberkörper</button>
+        <button class="btn" data-suggest="arme">💪 Arme</button>
+        <button class="btn" data-suggest="bauch">🎯 Bauch</button>
+        <button class="btn" data-suggest="beine">🦵 Beine</button>
+        <button class="btn" data-suggest="unterkoerper">🦿 Unterkörper</button>
+      </div>
     </div>
     <div class="card">
     ${state.routines.map((r,i)=>{
@@ -948,18 +989,30 @@ function renderRoutinen(m){
   m.appendChild(w);
 
   $("#btnNewRt").onclick = () => { editRt = { id:null, name:"", description:"", items:[] }; render(); };
-  $("#btnNewGK").onclick = () => {
-    const groups = ["Brust","Rücken","Schultern","Arme","Bauch","Beine","Waden"];
+  const PLAN_SUGGESTIONS = {
+    ganzkoerper:  { name:"Ganzkörper",  desc:"alle Muskelgruppen",             groups:["Brust","Rücken","Schultern","Arme","Bauch","Beine","Waden"], per:1 },
+    oberkoerper:  { name:"Oberkörper",  desc:"Brust, Rücken, Schultern, Arme", groups:["Brust","Rücken","Schultern","Arme"],                         per:2 },
+    arme:         { name:"Arme",         desc:"nur Arme",                        groups:["Arme"],                                                         per:4 },
+    bauch:        { name:"Bauch",        desc:"nur Bauch",                       groups:["Bauch"],                                                        per:4 },
+    beine:        { name:"Beine",        desc:"nur Beine",                       groups:["Beine"],                                                        per:4 },
+    unterkoerper: { name:"Unterkörper", desc:"Beine und Waden",                 groups:["Beine","Waden"],                                                per:4 }
+  };
+  const suggestPlan = key => {
+    const S = PLAN_SUGGESTIONS[key]; if (!S) return;
     const items = [];
-    groups.forEach(g => {
-      const ex = state.exercises.find(e => (e.group||"") === g);
-      if (ex) items.push({ exerciseId: ex.id, sets: ex.sets||3, time: ex.defaultTime||10, reps: ex.defaultReps||5, rest: ex.rest||30 });
+    S.groups.forEach(g => {
+      state.exercises.filter(e => (e.group||"") === g).slice(0, S.per).forEach(ex => {
+        items.push({ exerciseId: ex.id, sets: ex.sets||3, time: ex.defaultTime||10, reps: ex.defaultReps||5, rest: ex.rest||30 });
+      });
     });
     if (!items.length){ toast("Bitte erst Übungen anlegen"); return; }
-    editRt = { id:null, name:"Mein Ganzkörpertraining", description:"Mein eigenes Ganzkörpertraining", items };
-    toast("Ganzkörper-Vorlage erstellt – jetzt anpassen und speichern");
+    const existing = state.routines.find(r => r.name === S.name + " (Vorschlag)");
+    editRt = existing ? JSON.parse(JSON.stringify(existing)) : { id:null, name: S.name + " (Vorschlag)", description:"Vorschlag: " + S.desc, items };
+    toast("Vorschlag geöffnet – jetzt anpassen und speichern");
     render();
   };
+  $("#btnNewGK").onclick = () => suggestPlan("ganzkoerper");
+  w.querySelectorAll("[data-suggest]").forEach(b => b.onclick = () => suggestPlan(b.dataset.suggest));
   w.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { startSession(state.routines[+b.dataset.go]); });
   w.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => { editRt = JSON.parse(JSON.stringify(routineById(b.dataset.edit))); render(); });
   w.querySelectorAll("[data-dup]").forEach(b => b.onclick = () => {
