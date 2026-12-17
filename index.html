@@ -90,7 +90,7 @@ hr.sep{border:none; border-top:1px solid var(--line); margin:12px 0}
 </head>
 <body>
 <header>
-  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.16</span><button class="btn small" id="btnUpdateTop" style="margin-left:6px" title="Nach Updates suchen &amp; neu laden">🔄</button><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
+  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.17</span><button class="btn small" id="btnUpdateTop" style="margin-left:6px" title="Nach Updates suchen &amp; neu laden">🔄</button><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
   <nav id="nav"></nav>
 </header>
 <main id="main"></main>
@@ -104,7 +104,7 @@ const $ = s => document.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const APP_VERSION = "1.16";
+const APP_VERSION = "1.17";
 const verPill = document.getElementById("verPill"); if (verPill) verPill.textContent = "v" + APP_VERSION;
 const updTop = document.getElementById("btnUpdateTop"); if (updTop) updTop.onclick = () => doAppUpdate();
 const APP_COPYRIGHT = "Copyright © by eMBeOeL " + new Date().getFullYear() + " – unterstützt von Vibe. Alle Rechte vorbehalten.";
@@ -114,6 +114,18 @@ const _cpBlock = e => { if (!_cpField(e.target)){ e.preventDefault(); toast(APP_
 document.addEventListener("copy", _cpBlock);
 document.addEventListener("cut", _cpBlock);
 document.addEventListener("contextmenu", e => { if (!_cpField(e.target)){ e.preventDefault(); toast(APP_COPYRIGHT); } });
+
+/* ================= Bildschirm wach halten (Wake Lock) ================= */
+let wakeLock = null, wakeLockTimer = null;
+function acquireWakeLock(){
+  if (!session || !("wakeLock" in navigator) || wakeLock) return;
+  try { navigator.wakeLock.request("screen").then(l => { wakeLock = l; l.addEventListener("release", () => { wakeLock = null; }); }).catch(() => {}); } catch(e){}
+}
+function releaseWakeLock(){
+  if (wakeLockTimer){ clearTimeout(wakeLockTimer); wakeLockTimer = null; }
+  if (wakeLock){ try { wakeLock.release(); } catch(e){} wakeLock = null; }
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && session && !session.paused) acquireWakeLock(); });
 function fmtTime(sec){ sec = Math.max(0, Math.round(sec)); const m = Math.floor(sec/60), s = sec%60; return m + ":" + String(s).padStart(2,"0"); }
 function sessionTimes(s){
   const total = (Date.now() - (s.startedAt || Date.now()))/1000;
@@ -417,6 +429,7 @@ function startSession(routine){
   }).filter(Boolean);
   if (!items.length){ toast("Trainingsplan enthält keine gültigen Übungen"); return; }
   session = { routineId: routine.id, routineName: routine.name, items, idx: 0, phase: "idle", remaining: 0, timerId: null, startedAt: Date.now(), pausedTotal: 0, pauseStart: null };
+  acquireWakeLock();
   tab = "start";
   render();
 }
@@ -516,7 +529,7 @@ function renderSession(m){
   m.appendChild(card);
 
   const setPhase = p => { s.phase = p; render(); };
-  $("#btnAbort").onclick = () => { if (confirm("Training abbrechen? Fortschritt geht verloren, sofern du es nicht speicherst.")) { stopTimer(); session = null; render(); } };
+  $("#btnAbort").onclick = () => { if (confirm("Training abbrechen? Fortschritt geht verloren, sofern du es nicht speicherst.")) { stopTimer(); releaseWakeLock(); session = null; render(); } };
   $("#btnEndSave").onclick = () => { finishSession(); };
   $("#btnSkipEx").onclick = () => { skipExercise(); };
   const pauseBtn = $("#btnPauseT");
@@ -594,6 +607,8 @@ function pauseTimer(){
   if (!session || !session.timerId) return;
   stopTimer();
   session.pauseStart = Date.now();
+  if (wakeLockTimer) clearTimeout(wakeLockTimer);
+  wakeLockTimer = setTimeout(releaseWakeLock, 10000); // Display darf nach 10 s Pause ausgehen
   session.paused = true;
   render();
 }
@@ -601,6 +616,8 @@ function resumeTimer(){
   if (!session || !session.paused) return;
   if (session.pauseStart){ session.pausedTotal = (session.pausedTotal || 0) + (Date.now() - session.pauseStart); session.pauseStart = null; }
   session.paused = false;
+  if (wakeLockTimer){ clearTimeout(wakeLockTimer); wakeLockTimer = null; }
+  acquireWakeLock();
   session.timerEnd = Date.now() + session.remaining*1000;
   runCountdown(false);
   render();
@@ -667,6 +684,7 @@ function finishSet(){
 
 function finishSession(){
   stopTimer();
+  releaseWakeLock();
   const s = session;
   const entries = [];
   s.items.forEach(it => it.done.forEach(d => entries.push({ exerciseId: it.exerciseId, name: it.name, ...d })));
