@@ -90,7 +90,7 @@ hr.sep{border:none; border-top:1px solid var(--line); margin:12px 0}
 </head>
 <body>
 <header>
-  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.17</span><button class="btn small" id="btnUpdateTop" style="margin-left:6px" title="Nach Updates suchen &amp; neu laden">🔄</button><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
+  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.18</span><button class="btn small" id="btnUpdateTop" style="margin-left:6px" title="Nach Updates suchen &amp; neu laden">🔄</button><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
   <nav id="nav"></nav>
 </header>
 <main id="main"></main>
@@ -104,7 +104,7 @@ const $ = s => document.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const APP_VERSION = "1.17";
+const APP_VERSION = "1.18";
 const verPill = document.getElementById("verPill"); if (verPill) verPill.textContent = "v" + APP_VERSION;
 const updTop = document.getElementById("btnUpdateTop"); if (updTop) updTop.onclick = () => doAppUpdate();
 const APP_COPYRIGHT = "Copyright © by eMBeOeL " + new Date().getFullYear() + " – unterstützt von Vibe. Alle Rechte vorbehalten.";
@@ -209,6 +209,7 @@ let state;
 try { state = JSON.parse(localStorage.getItem(STORE_KEY)) || seedState(); }
 catch(e){ state = seedState(); }
 if (!state.exercises || !state.routines) state = Object.assign(seedState(), state);
+if (!state.deletedEx) state.deletedEx = [];
 
 if (!state.migratedAuto){
   state.exercises.forEach(e => { e.rest = 30; if (!e.defaultReps) e.defaultReps = 5; });
@@ -225,7 +226,8 @@ if (!state.migratedV3){
 
 if (!state.migratedV4){
   const have = new Set(state.exercises.map(e => e.name));
-  defaultExercises().forEach(e => { if (!have.has(e.name)) state.exercises.push(e); });
+  const del = state.deletedEx || [];
+  defaultExercises().forEach(e => { if (!have.has(e.name) && !del.includes(e.name)) state.exercises.push(e); });
   state.migratedV4 = true;
   save();
 }
@@ -248,7 +250,18 @@ if (!state.migratedV2){
   save();
 }
 
-function save(){ localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
+function save(){
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
+  catch(e){
+    try {
+      if (state.autoBackups && state.autoBackups.length > 5) state.autoBackups = state.autoBackups.slice(0, 5);
+      localStorage.setItem(STORE_KEY, JSON.stringify(state));
+      toast("Speicher knapp – ältere automatische Sicherungen entfernt");
+    } catch(e2){
+      toast("Speichern fehlgeschlagen – Speicher voll? Bitte unter „Daten“ exportieren");
+    }
+  }
+}
 
 /* Letzte Werte pro Übung aus dem Verlauf */
 function lastValuesFor(exerciseId){
@@ -856,7 +869,9 @@ function renderUebungen(m){
       if (!confirm(`Übung "${ex.name}" wirklich löschen?`)) return;
       state.exercises = state.exercises.filter(e=>e.id!==b.dataset.del);
       state.routines.forEach(r => r.items = r.items.filter(i=>i.exerciseId!==b.dataset.del));
-      save(); toast("Übung gelöscht"); render();
+      state.deletedEx = state.deletedEx || [];
+      if (ex.name && !state.deletedEx.includes(ex.name)) state.deletedEx.push(ex.name);
+      save(); toast("Übung gelöscht – wird auch bei Updates nicht neu eingesetzt"); render();
     });
   };
   renderList();
@@ -886,6 +901,7 @@ function renderUebungen(m){
       if (!editEx.name){ toast("Bitte Namen eingeben"); return; }
       if (editEx.id){ const i = state.exercises.findIndex(e=>e.id===editEx.id); state.exercises[i] = editEx; }
       else state.exercises.push({ ...editEx, id: uid() });
+      state.deletedEx = (state.deletedEx || []).filter(n => n !== editEx.name);
       save(); editEx = null; toast("Übung gespeichert"); render();
     };
     $("#eCancel").onclick = () => { editEx = null; render(); };
