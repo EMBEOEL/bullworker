@@ -90,7 +90,7 @@ hr.sep{border:none; border-top:1px solid var(--line); margin:12px 0}
 </head>
 <body>
 <header>
-  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.15</span><button class="btn small" id="btnUpdateTop" style="margin-left:6px" title="Nach Updates suchen &amp; neu laden">🔄</button><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
+  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.16</span><button class="btn small" id="btnUpdateTop" style="margin-left:6px" title="Nach Updates suchen &amp; neu laden">🔄</button><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
   <nav id="nav"></nav>
 </header>
 <main id="main"></main>
@@ -104,7 +104,7 @@ const $ = s => document.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const APP_VERSION = "1.15";
+const APP_VERSION = "1.16";
 const verPill = document.getElementById("verPill"); if (verPill) verPill.textContent = "v" + APP_VERSION;
 const updTop = document.getElementById("btnUpdateTop"); if (updTop) updTop.onclick = () => doAppUpdate();
 const APP_COPYRIGHT = "Copyright © by eMBeOeL " + new Date().getFullYear() + " – unterstützt von Vibe. Alle Rechte vorbehalten.";
@@ -159,7 +159,7 @@ const GROUP_EMOJI = { "Brust":"💥", "Rücken":"🔥", "Schultern":"⛰️", "A
 
 function defaultExercises(){
   const E = (name, group, color, time, sets, note) =>
-    ({ id: uid(), name, group, springColor: color, mode:"time", defaultTime: time, defaultReps: 5, sets, rest: 30, notes: note || "", emoji: GROUP_EMOJI[group] || "💪", image: null });
+    ({ id: uid(), name, group, springColor: color, mode:"time", defaultTime: time, defaultReps: 5, sets, rest: 30, notes: note || "", kraft: 0, emoji: GROUP_EMOJI[group] || "💪", image: null });
   return [
     E("Brustkompression","Brust","rot",10,3,"Expander vor der Brust drücken, Ellenbogen auf Schulterhöhe"),
     E("Brustzug","Brust","rot",10,3,"Arme ziehen von außen nach innen zur Körpermitte"),
@@ -409,7 +409,8 @@ function startSession(routine){
       rest: it.rest != null ? it.rest : (ex.rest || 30),
       springColor: last ? last.springColor : (it.springColor || ex.springColor),
       kg: last ? last.kg : colorById(it.springColor || ex.springColor).kg,
-      last: last ? `${last.kg} kg · ${last.time}s${last.reps ? " · " + last.reps + " Wh" : ""} (${colorById(last.springColor).name})` : null,
+      kraft: last ? (last.kraft||0) : (it.kraft || ex.kraft || 0),
+      last: last ? `${last.kg} kg · ${last.time}s${last.reps ? " · " + last.reps + " Wh" : ""}${last.kraft ? " · Skala " + last.kraft + " kg" : ""} (${colorById(last.springColor).name})` : null,
       emoji: ex.emoji || "💪", image: ex.image || null, desc: ex.notes || "",
       done: []
     };
@@ -487,6 +488,7 @@ function renderSession(m){
         <div><label>Kilo (kg)</label><input type="number" id="sKg" class="big-input" min="0" max="200" step="0.5" value="${it.kg}"></div>
         <div><label>Haltezeit (s)</label><input type="number" id="sTime" class="big-input" min="1" max="600" value="${it.time}"></div>
         <div><label>Wiederholungen</label><input type="number" id="sReps" class="big-input" min="0" max="100" value="${it.reps||0}"></div>
+        <div><label>Kraft (Skala, kg)</label><input type="number" id="sKraft" class="big-input" min="0" max="200" step="0.5" value="${it.kraft||0}"></div>
       </div>
       ${it.last ? `<div class="muted" style="margin-top:8px">📌 Letztes Mal: ${esc(it.last)}</div>` : ""}
       <hr class="sep">
@@ -535,6 +537,7 @@ function renderSession(m){
   $("#sKg").onchange = e => { it.kg = clamp(parseFloat(e.target.value)||0, 0, 200); };
   $("#sTime").onchange = e => { it.time = clamp(parseInt(e.target.value)||10, 1, 600); };
   $("#sReps").onchange = e => { it.reps = clamp(parseInt(e.target.value)||0, 0, 100); };
+  $("#sKraft").onchange = e => { it.kraft = clamp(parseFloat(e.target.value)||0, 0, 200); };
 
   if (!s.paused){
     if (s.phase === "idle"){
@@ -559,11 +562,11 @@ function sessionLogTable(){
   let rows = "";
   session.items.forEach((it,i)=>{
     it.done.forEach((d,j)=>{
-      rows += `<tr><td>${i===session.idx ? "" : ""}${esc(it.name)}</td><td>Satz ${j+1}</td><td><span class="dot" style="background:${colorById(d.springColor).hex}"></span>${colorById(d.springColor).name}</td><td class="kbd">${d.kg} kg</td><td class="kbd">${d.time}s</td><td class="kbd">${d.reps||"—"}</td></tr>`;
+      rows += `<tr><td>${i===session.idx ? "" : ""}${esc(it.name)}</td><td>Satz ${j+1}</td><td><span class="dot" style="background:${colorById(d.springColor).hex}"></span>${colorById(d.springColor).name}</td><td class="kbd">${d.kg} kg</td><td class="kbd">${d.time}s</td><td class="kbd">${d.reps||"—"}</td><td class="kbd">${d.kraft ? d.kraft+" kg" : "—"}</td></tr>`;
     });
   });
   if (!rows) return `<div class="muted">Noch keine Sätze abgeschlossen.</div>`;
-  return `<table><tr><th>Übung</th><th>Satz</th><th>Feder</th><th>kg</th><th>Zeit</th><th>Wh</th></tr>${rows}</table>`;
+  return `<table><tr><th>Übung</th><th>Satz</th><th>Feder</th><th>kg</th><th>Zeit</th><th>Wh</th><th>Kraft</th></tr>${rows}</table>`;
 }
 
 function runCountdown(withSound){
@@ -643,8 +646,9 @@ function finishSet(){
   const kg = clamp(parseFloat($("#sKg") ? $("#sKg").value : it.kg) || 0, 0, 200);
   const time = it.time;
   const reps = clamp(parseInt($("#sReps") ? $("#sReps").value : it.reps) || 0, 0, 100);
+  const kraft = clamp(parseFloat($("#sKraft") ? $("#sKraft").value : it.kraft) || 0, 0, 200);
   it.reps = reps;
-  it.done.push({ springColor: it.springColor, kg, time, reps });
+  it.done.push({ springColor: it.springColor, kg, time, reps, kraft });
   beep(880, .15);
   if (it.done.length >= it.sets){
     if (s.idx < s.items.length - 1){
@@ -704,13 +708,13 @@ function renderSummary(m){
       <h3 style="margin-top:10px">Soll / Haben</h3>
       <table>
         <tr><th>Übung</th><th>Soll</th><th>Haben</th></tr>
-        ${summary.rows.map(r=>`<tr><td>${esc(r.name)}<div class="muted" style="font-size:.8rem">${esc(r.group)}</div></td><td class="kbd">${r.planned}</td><td class="kbd" style="${r.done>=r.planned?"color:var(--ok); font-weight:700":""}">${r.done}</td></tr>`).join("")}
+        ${summary.rows.map(r=>`<tr><td>${GROUP_EMOJI[r.group]||"💪"} ${esc(r.name)}<div class="muted" style="font-size:.8rem">${esc(r.group)}</div></td><td class="kbd">${r.planned}</td><td class="kbd" style="${r.done>=r.planned?"color:var(--ok); font-weight:700":""}">${r.done}</td></tr>`).join("")}
         <tr><td><b>Gesamt</b></td><td class="kbd"><b>${summary.totalPlanned}</b></td><td class="kbd"><b>${summary.totalDone}</b></td></tr>
       </table>
       <h3 style="margin-top:12px">Trainierte Muskelgruppen</h3>
       ${Object.keys(groups).length ? Object.entries(groups).sort((a,b)=>b[1]-a[1]).map(([g,n])=>`
         <div class="row" style="margin-bottom:6px; align-items:center">
-          <div style="width:96px">${esc(g)}</div>
+          <div style="width:110px">${GROUP_EMOJI[g]||"💪"} ${esc(g)}</div>
           <div style="flex:1; height:14px; background:var(--card2); border-radius:7px; overflow:hidden"><div style="width:${Math.round(n/maxG*100)}%; height:100%; background:linear-gradient(90deg,#ffb020,#ff8c42)"></div></div>
           <div class="kbd" style="min-width:64px; text-align:right">${n} Sätze</div>
         </div>`).join("") : '<div class="muted">Keine Sätze erfasst.</div>'}
@@ -753,6 +757,7 @@ function syncExForm(){
   editEx.sets = clamp(parseInt($("#eSets").value)||3, 1, 10);
   editEx.rest = clamp(parseInt($("#eRest").value)||30, 5, 600);
   editEx.notes = $("#eNotes").value.trim();
+  editEx.kraft = clamp(parseFloat($("#eKraft").value)||0, 0, 200);
   editEx.emoji = $("#eEmoji").value.trim();
 }
 function renderUebungen(m){
@@ -762,14 +767,25 @@ function renderUebungen(m){
       <h2>${editEx.id ? "Übung bearbeiten" : "Neue Übung"}</h2>
       <div class="grid2">
         <div><label>Name</label><input id="eName" value="${esc(editEx.name||"")}" placeholder="z.B. Brustkompression"></div>
-        <div><label>Muskelgruppe</label><input id="eGroup" value="${esc(editEx.group||"")}" placeholder="z.B. Brust"></div>
+        <div><label>Muskelgruppe</label>
+          <select id="eGroup">
+            <option value="">– keine –</option>
+            ${[...new Set(["Brust","Rücken","Schultern","Arme","Bauch","Beine","Waden", ...state.exercises.map(e=>e.group||"").filter(Boolean)])].map(g=>`<option value="${g}" ${editEx.group===g?"selected":""}>${GROUP_EMOJI[g]||"💪"} ${g}</option>`).join("")}
+          </select></div>
         <div><label>Standard-Federfarbe</label>
           <select id="eColor">${SPRING_COLORS.map(c=>`<option value="${c.id}" data-kg="${c.kg}" ${c.id===editEx.springColor?"selected":""}>${c.name} (~${c.kg} kg)</option>`).join("")}</select></div>
         <div><label>Standard-Haltezeit (s)</label><input type="number" id="eTime" min="1" max="600" value="${editEx.defaultTime||10}"></div>
+        <div><label>Kraft (Skala, kg)</label><input type="number" id="eKraft" min="0" max="200" step="0.5" value="${editEx.kraft||0}"></div>
         <div><label>Wiederholungen pro Satz</label><input type="number" id="eReps" min="0" max="100" value="${editEx.defaultReps||0}"></div>
         <div><label>Sätze</label><input type="number" id="eSets" min="1" max="10" value="${editEx.sets||3}"></div>
         <div><label>Pause (s)</label><input type="number" id="eRest" min="5" max="600" value="${editEx.rest||30}"></div>
         <div><label>Emoji (Icon)</label><input id="eEmoji" maxlength="4" value="${esc(editEx.emoji||"💪")}"></div>
+        <div style="grid-column:1/-1"><label>Icon wählen (für die Übung / Muskelgruppe)</label>
+          <div class="row" style="flex-wrap:wrap; gap:4px" id="iconPick">
+            <button type="button" class="btn small" data-icon="auto" title="Icon der Muskelgruppe">🏷 Gruppe</button>
+            ${["💪","💥","🔥","⛰️","🎯","🦵","🦶","🏋️","🤸","❤️","⚡","🏆"].map(ic=>`<button type="button" class="btn small" data-icon="${ic}">${ic}</button>`).join("")}
+          </div>
+        </div>
         <div style="grid-column:1/-1"><label>Bild (optional – Foto oder Ausführung)</label>
           <div class="row">
             ${exThumb(editEx, 64)}
@@ -810,7 +826,7 @@ function renderUebungen(m){
       return `<div class="list-item">
         ${exThumb(ex)}
         <div class="flexgrow"><div class="title"><span class="dot" style="background:${col.hex}"></span>${esc(ex.name)}</div>
-        <div class="muted">${esc(ex.group||"")} · ${ex.defaultTime}s · ${ex.sets} Sätze · ${ex.defaultReps||0} Wh${ex.notes?" · "+esc(ex.notes):""}</div></div>
+        <div class="muted">${esc(ex.group||"")} · ${ex.defaultTime}s · ${ex.sets} Sätze · ${ex.defaultReps||0} Wh${ex.kraft ? " · Skala " + ex.kraft + " kg" : ""}${ex.notes?" · "+esc(ex.notes):""}</div></div>
         <div class="row" style="gap:6px">
           <button class="btn small" data-edit="${ex.id}">✎</button>
           <button class="btn small danger" data-del="${ex.id}" ${used?'title="In Trainingsplänen verwendet – Löschen entfernt sie dort ebenfalls"':""}>🗑</button>
@@ -829,7 +845,15 @@ function renderUebungen(m){
   $("#exSearch").oninput = renderList;
   const exGroupSel = $("#exGroup"); if (exGroupSel) exGroupSel.onchange = renderList;
 
-  $("#btnNewEx").onclick = () => { editEx = { id:null, name:"", group:"", springColor:"gelb", defaultTime:10, defaultReps:5, sets:3, rest:30, notes:"", emoji:"💪", image:null }; render(); };
+  $("#btnNewEx").onclick = () => { editEx = { id:null, name:"", group:"", springColor:"gelb", defaultTime:10, defaultReps:5, sets:3, rest:30, notes:"", kraft:0, emoji:"💪", image:null }; render(); };
+  if ($("#iconPick")){
+    $("#iconPick").querySelectorAll("[data-icon]").forEach(b => b.onclick = () => {
+      const ic = b.dataset.icon;
+      $("#eEmoji").value = ic === "auto" ? (GROUP_EMOJI[$("#eGroup").value] || "💪") : ic;
+      $("#iconPick").querySelectorAll("[data-icon]").forEach(x => x.style.borderColor = "");
+      b.style.borderColor = "var(--acc)";
+    });
+  }
   if (editEx){
     const imgInput = $("#eImg");
     if (imgInput) imgInput.onchange = () => {
@@ -888,7 +912,7 @@ function renderRoutinen(m){
         const sc = it.springColor || ex.springColor || "gelb";
         return `<div class="list-item">
           <div><div class="title"><span class="dot" style="background:${colorById(sc).hex}"></span>${esc(ex.name)}</div>
-          <div class="muted">${colorById(sc).kg} kg · ${it.sets} Sätze · ${it.time}s · ${it.reps||0} Wh · Pause ${it.rest}s</div></div>
+          <div class="muted">${colorById(sc).kg} kg · ${it.sets} Sätze · ${it.time}s · ${it.reps||0} Wh${it.kraft ? " · Skala " + it.kraft + " kg" : ""} · Pause ${it.rest}s</div></div>
           <div class="row" style="gap:6px">
             <label style="margin:0">Feder</label><select style="width:auto" data-f="springColor" data-i="${i}">
               ${SPRING_COLORS.map(c=>`<option value="${c.id}" ${sc===c.id?"selected":""}>${c.name}</option>`).join("")}
@@ -896,6 +920,7 @@ function renderRoutinen(m){
             <label style="margin:0">Sätze</label><input type="number" style="width:58px" min="1" max="10" value="${it.sets}" data-f="sets" data-i="${i}">
             <label style="margin:0">Zeit</label><input type="number" style="width:64px" min="1" max="600" value="${it.time}" data-f="time" data-i="${i}">
             <label style="margin:0">Wh</label><input type="number" style="width:58px" min="0" max="100" value="${it.reps||0}" data-f="reps" data-i="${i}">
+            <label style="margin:0">Kraft</label><input type="number" style="width:58px" min="0" max="200" step="0.5" value="${it.kraft||0}" data-f="kraft" data-i="${i}">
             <label style="margin:0">Pause</label><input type="number" style="width:64px" min="5" max="600" value="${it.rest}" data-f="rest" data-i="${i}">
             <button class="btn small" data-up="${i}" ${i===0?"disabled":""}>▲</button>
             <button class="btn small" data-down="${i}" ${i===r.items.length-1?"disabled":""}>▼</button>
@@ -907,6 +932,7 @@ function renderRoutinen(m){
       $("#rtItems").querySelectorAll("input, select").forEach(inp => inp.onchange = () => {
         const i = +inp.dataset.i, f = inp.dataset.f, v = parseInt(inp.value);
         if (f === "springColor"){ r.items[i][f] = inp.value; renderItems(); return; }
+      if (f === "kraft"){ r.items[i][f] = clamp(parseFloat(inp.value)||0, 0, 200); renderItems(); return; }
         r.items[i][f] = f === "reps"
           ? clamp(isNaN(v) ? 0 : v, 0, 100)
           : clamp(isNaN(v) ? (f === "rest" ? 30 : 10) : v, f === "rest" ? 5 : 1, 600);
@@ -938,7 +964,7 @@ function renderRoutinen(m){
       const id = $("#rAddSel").value;
       const ex = exerciseById(id);
       if (r.items.some(i=>i.exerciseId===id)){ toast("Übung ist schon drin"); return; }
-      r.items.push({ exerciseId:id, sets: ex.sets||3, time: ex.defaultTime||10, reps: ex.defaultReps||5, rest: ex.rest||30 });
+      r.items.push({ exerciseId:id, sets: ex.sets||3, time: ex.defaultTime||10, reps: ex.defaultReps||5, kraft: ex.kraft||0, rest: ex.rest||30 });
       renderItems();
     };
     $("#rSave").onclick = () => {
@@ -1080,16 +1106,17 @@ function renderFortschritt(m){
   }
 
   const bestRows = state.exercises.map(ex => {
-    let maxKg = 0, maxReps = 0, last = null;
+    let maxKg = 0, maxReps = 0, maxKraft = 0, last = null;
     state.history.forEach(s => s.entries.forEach(e => {
       if (e.exerciseId !== ex.id) return;
       if (e.kg > maxKg) maxKg = e.kg;
       if ((e.reps||0) > maxReps) maxReps = e.reps;
+      if ((e.kraft||0) > maxKraft) maxKraft = e.kraft;
       if (!last) last = e;
     }));
-    return { ex, maxKg, maxReps, last };
-  }).filter(b => b.maxKg > 0 || b.maxReps > 0);
-  const bestTable = bestRows.length ? `<table><tr><th>Übung</th><th>Max kg</th><th>Max Wh</th><th>Zuletzt</th></tr>${bestRows.map(b=>`<tr><td>${esc(b.ex.name)}</td><td class="kbd">${b.maxKg} kg</td><td class="kbd">${b.maxReps||"—"}</td><td class="kbd">${b.last ? b.last.kg+" kg · "+b.last.time+"s" : "—"}</td></tr>`).join("")}</table>` : "";
+    return { ex, maxKg, maxReps, maxKraft, last };
+  }).filter(b => b.maxKg > 0 || b.maxReps > 0 || b.maxKraft > 0);
+  const bestTable = bestRows.length ? `<table><tr><th>Übung</th><th>Max kg</th><th>Max Wh</th><th>Max Kraft</th><th>Zuletzt</th></tr>${bestRows.map(b=>`<tr><td>${esc(b.ex.name)}</td><td class="kbd">${b.maxKg} kg</td><td class="kbd">${b.maxReps||"—"}</td><td class="kbd">${b.maxKraft ? b.maxKraft+" kg" : "—"}</td><td class="kbd">${b.last ? b.last.kg+" kg · "+b.last.time+"s" : "—"}</td></tr>`).join("")}</table>` : "";
   const mpts = (state.measurements || []).slice().reverse().map(mm => ({ date: mm.date, v: +mm[measureMetric] || 0 })).filter(p => p.v > 0);
   let measChart = '<div class="muted">Diagramm: mindestens 2 Messungen erfassen.</div>';
   if (mpts.length >= 2){
@@ -1154,8 +1181,8 @@ function renderFortschritt(m){
         <div class="list-item" style="flex-direction:column; align-items:stretch">
           <div class="row"><div class="title">${esc(s.routineName)}</div><div class="flexgrow"></div><span class="pill">${fmtDate(s.date)}</span><span class="pill">≈ ${kcalFor(s.entries)} kcal</span></div>
           <table style="margin-top:8px">
-            <tr><th>Übung</th><th>Feder</th><th>kg</th><th>Zeit</th><th>Wh</th></tr>
-            ${s.entries.map(e=>`<tr><td>${esc(e.name)}</td><td><span class="dot" style="background:${colorById(e.springColor).hex}"></span>${colorById(e.springColor).name}</td><td class="kbd">${e.kg}</td><td class="kbd">${e.time}s</td><td class="kbd">${e.reps||"—"}</td></tr>`).join("")}
+            <tr><th>Übung</th><th>Feder</th><th>kg</th><th>Zeit</th><th>Wh</th><th>Kraft</th></tr>
+            ${s.entries.map(e=>`<tr><td>${esc(e.name)}</td><td><span class="dot" style="background:${colorById(e.springColor).hex}"></span>${colorById(e.springColor).name}</td><td class="kbd">${e.kg}</td><td class="kbd">${e.time}s</td><td class="kbd">${e.reps||"—"}</td><td class="kbd">${e.kraft ? e.kraft+" kg" : "—"}</td></tr>`).join("")}
           </table>
           <div class="row" style="margin-top:8px; gap:6px">
             ${other ? `<button class="btn small" data-merge="${s.id}">⧉ Zusammenführen</button>` : ""}
@@ -1211,10 +1238,10 @@ function renderFortschritt(m){
 
 /* ================= Export-Formate ================= */
 function historyCsv(){
-  const rows = [["Datum","Uhrzeit","Training","Übung","Feder","kg","Sekunden","Wiederholungen"]];
+  const rows = [["Datum","Uhrzeit","Training","Übung","Feder","kg","Sekunden","Wiederholungen","Kraft (Skala)"]];
   [...state.history].reverse().forEach(s => s.entries.forEach(e => {
     const d = new Date(s.date);
-    rows.push([d.toLocaleDateString("de-DE"), d.toLocaleTimeString("de-DE"), s.routineName, e.name, colorById(e.springColor).name, e.kg, e.time, e.reps||0]);
+    rows.push([d.toLocaleDateString("de-DE"), d.toLocaleTimeString("de-DE"), s.routineName, e.name, colorById(e.springColor).name, e.kg, e.time, e.reps||0, e.kraft||""]);
   }));
   return rows.map(r => r.map(v => '"' + String(v).replace(/"/g,'""') + '"').join(";")).join("\r\n");
 }
@@ -1223,7 +1250,7 @@ function historyTxt(){
   out += "=".repeat(46) + "\n\n";
   [...state.history].reverse().forEach(s => {
     out += "=== " + s.routineName + " – " + new Date(s.date).toLocaleString("de-DE") + " ===\n";
-    s.entries.forEach(e => { out += "  " + e.name + ": " + e.kg + " kg · " + e.time + " s · " + (e.reps||0) + " Wh (" + colorById(e.springColor).name + ")\n"; });
+    s.entries.forEach(e => { out += "  " + e.name + ": " + e.kg + " kg · " + e.time + " s · " + (e.reps||0) + " Wh" + (e.kraft ? " · Skala " + e.kraft + " kg" : "") + " (" + colorById(e.springColor).name + ")\n"; });
     out += "\n";
   });
   return out || "Noch keine Trainings.";
