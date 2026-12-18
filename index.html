@@ -90,7 +90,7 @@ hr.sep{border:none; border-top:1px solid var(--line); margin:12px 0}
 </head>
 <body>
 <header>
-  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.24</span><button class="btn small" id="btnUpdateTop" style="margin-left:6px" title="Nach Updates suchen &amp; neu laden">🔄</button><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
+  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.25</span><button class="btn small" id="btnUpdateTop" style="margin-left:6px" title="Nach Updates suchen &amp; neu laden">🔄</button><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
   <nav id="nav"></nav>
 </header>
 <main id="main"></main>
@@ -104,7 +104,7 @@ const $ = s => document.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const APP_VERSION = "1.24";
+const APP_VERSION = "1.25";
 const verPill = document.getElementById("verPill"); if (verPill) verPill.textContent = "v" + APP_VERSION;
 const updTop = document.getElementById("btnUpdateTop"); if (updTop) updTop.onclick = () => doAppUpdate();
 const APP_COPYRIGHT = "Copyright © by eMBeOeL " + new Date().getFullYear() + " – unterstützt von Vibe. Alle Rechte vorbehalten.";
@@ -205,8 +205,9 @@ function seedState(){
 }
 
 let state;
-try { state = JSON.parse(localStorage.getItem(STORE_KEY)) || seedState(); }
-catch(e){ state = seedState(); }
+let __seedFallback = false;
+try { state = JSON.parse(localStorage.getItem(STORE_KEY)) || (__seedFallback = true, seedState()); }
+catch(e){ __seedFallback = true; state = seedState(); }
 if (!state.exercises || !state.routines) state = Object.assign(seedState(), state);
 if (!state.deletedEx) state.deletedEx = [];
 if (!state.customGroups) state.customGroups = [];
@@ -251,17 +252,68 @@ if (!state.migratedV2){
   save();
 }
 
-function save(){
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
-  catch(e){
+function idbOpen(){
+  return new Promise((res, rej) => {
+    if (typeof indexedDB === "undefined" || !indexedDB){ rej(new Error("no idb")); return; }
+    const rq = indexedDB.open("bullworkerBackup", 1);
+    rq.onupgradeneeded = () => { try { rq.result.createObjectStore("kv"); } catch(e){} };
+    rq.onsuccess = () => res(rq.result);
+    rq.onerror = () => rej(rq.error);
+  });
+}
+function idbSet(key, val){
+  return idbOpen().then(db => new Promise((res, rej) => {
+    const tx = db.transaction("kv", "readwrite");
+    tx.objectStore("kv").put(val, key);
+    tx.oncomplete = () => { db.close(); res(); };
+    tx.onerror = () => { db.close(); rej(tx.error); };
+  })).catch(() => {});
+}
+function idbGet(key){
+  return idbOpen().then(db => new Promise((res, rej) => {
+    const tx = db.transaction("kv", "readonly");
+    const rq = tx.objectStore("kv").get(key);
+    rq.onsuccess = () => { db.close(); res(rq.result); };
+    rq.onerror = () => { db.close(); rej(rq.error); };
+  })).catch(() => null);
+}
+function restoreFromIdb(){
+  idbGet("state").then(txt => {
+    if (!txt) return;
     try {
-      if (state.autoBackups && state.autoBackups.length > 5) state.autoBackups = state.autoBackups.slice(0, 5);
-      localStorage.setItem(STORE_KEY, JSON.stringify(state));
-      toast("Speicher knapp – ältere automatische Sicherungen entfernt");
-    } catch(e2){
-      toast("Speichern fehlgeschlagen – Speicher voll? Bitte unter „Daten“ exportieren");
-    }
-  }
+      const st = JSON.parse(txt);
+      if (st && Array.isArray(st.exercises) && st.exercises.length){
+        state = st;
+        if (!state.deletedEx) state.deletedEx = [];
+        if (!state.customGroups) state.customGroups = [];
+        if (!state.groupIcons) state.groupIcons = {};
+        try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch(e){}
+        toast("Gespeicherte Daten wiederhergestellt \ud83d\udcbe");
+        render();
+      }
+    } catch(e){}
+  }).catch(() => {});
+}
+function save(){
+  const txt = JSON.stringify(state);
+  try { localStorage.setItem(STORE_KEY, txt); idbSet("state", txt); return; } catch(e){}
+  try {
+    if (state.autoBackups && state.autoBackups.length > 2) state.autoBackups = state.autoBackups.slice(0, 2);
+    const t2 = JSON.stringify(state);
+    localStorage.setItem(STORE_KEY, t2); idbSet("state", t2);
+    toast("Speicher knapp – ältere automatische Sicherungen entfernt");
+    return;
+  } catch(e){}
+  try {
+    const st2 = JSON.parse(txt);
+    (st2.exercises || []).forEach(x => { x.image = null; });
+    (st2.autoBackups || []).forEach(b => { try { ((b.entry && b.entry.entries) || []).forEach(x => { delete x.image; }); } catch(e2){} });
+    const t3 = JSON.stringify(st2);
+    localStorage.setItem(STORE_KEY, t3); idbSet("state", t3);
+    toast("Speicher knapp – Bilder wurden aus dem Speicher entfernt, Übungen und Verlauf bleiben");
+    return;
+  } catch(e){}
+  toast("Speichern fehlgeschlagen – Speicher voll? Bitte unter „Daten“ exportieren");
 }
 
 /* Letzte Werte pro Übung aus dem Verlauf */
@@ -1371,6 +1423,10 @@ function renderDaten(m){
       <div class="muted" style="margin-bottom:8px">Lädt die neueste App-Version von GitHub Pages und startet neu. Installiert: v${APP_VERSION}.</div>
       <button class="btn primary" id="btnUpdate">🔄 Nach Updates suchen &amp; neu laden</button>
     </div>
+    <div class="card">
+      <h3>💾 Speicher</h3>
+      <div class="muted" id="stoInfo" style="margin-bottom:8px">Speicherstatus wird geprüft …</div>
+    </div>
     <div class="card" style="border-color:var(--acc)">
       <h3>⇄ Import / Export</h3>
       <div class="muted" style="margin-bottom:8px">Ein Button – die App fragt, ob du importieren oder exportieren möchtest.</div>
@@ -1426,6 +1482,20 @@ function renderDaten(m){
   m.appendChild(w);
   $("#tglSound").onclick = () => { state.settings.sound = !state.settings.sound; save(); render(); };
   $("#btnUpdate").onclick = doAppUpdate;
+  const stoInfo = $("#stoInfo");
+  if (stoInfo){
+    if (navigator.storage && navigator.storage.estimate){
+      Promise.all([
+        navigator.storage.estimate(),
+        navigator.storage.persisted ? navigator.storage.persisted() : Promise.resolve(false)
+      ]).then(arr => {
+        const es = arr[0], pers = arr[1];
+        stoInfo.textContent = "Belegt: ca. " + Math.max(1, Math.round((es.usage || 0) / 1024)) + " kB \u2013 deine Daten sind " + (pers ? "vor automatischer L\u00f6schung gesch\u00fctzt \u2713" : "im normalen Browserspeicher");
+      }).catch(() => { stoInfo.textContent = "Speicherstatus nicht verf\u00fcgbar."; });
+    } else {
+      stoInfo.textContent = "Deine Daten liegen im Browserspeicher dieser App.";
+    }
+  }
   $("#btnIO").onclick = () => { ioPick = !ioPick; render(); };
   w.querySelectorAll("[data-bkdl]").forEach(b => b.onclick = () => {
     const bk = (state.autoBackups||[]).find(x => x.id === b.dataset.bkdl);
@@ -1555,6 +1625,9 @@ if (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches
 if ("serviceWorker" in navigator){
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(()=>{}));
 }
+
+if (navigator.storage && navigator.storage.persist){ try { navigator.storage.persist().catch(function(){}); } catch(e){} }
+if (__seedFallback) restoreFromIdb();
 
 render();
 </script>
