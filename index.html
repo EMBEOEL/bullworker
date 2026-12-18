@@ -90,7 +90,7 @@ hr.sep{border:none; border-top:1px solid var(--line); margin:12px 0}
 </head>
 <body>
 <header>
-  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.26</span><button class="btn small" id="btnUpdateTop" style="margin-left:6px" title="Nach Updates suchen &amp; neu laden">🔄</button><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
+  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.27</span><button class="btn small" id="btnUpdateTop" style="margin-left:6px" title="Nach Updates suchen &amp; neu laden">🔄</button><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
   <nav id="nav"></nav>
 </header>
 <main id="main"></main>
@@ -104,7 +104,7 @@ const $ = s => document.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const APP_VERSION = "1.26";
+const APP_VERSION = "1.27";
 const verPill = document.getElementById("verPill"); if (verPill) verPill.textContent = "v" + APP_VERSION;
 const updTop = document.getElementById("btnUpdateTop"); if (updTop) updTop.onclick = () => doAppUpdate();
 const APP_COPYRIGHT = "Copyright © by eMBeOeL " + new Date().getFullYear() + " – unterstützt von Vibe. Alle Rechte vorbehalten.";
@@ -205,6 +205,7 @@ function seedState(){
 
 let state;
 let __seedFallback = false;
+let __restored = false;
 try { state = JSON.parse(localStorage.getItem(STORE_KEY)) || (__seedFallback = true, seedState()); }
 catch(e){ __seedFallback = true; state = seedState(); }
 if (!state.exercises || !state.routines) state = Object.assign(seedState(), state);
@@ -212,6 +213,7 @@ if (!state.deletedEx) state.deletedEx = [];
 if (!state.customGroups) state.customGroups = [];
 if (!state.groupIcons) state.groupIcons = {};
 
+function runMigrations(){
 if (!state.migratedAuto){
   state.exercises.forEach(e => { e.rest = 30; if (!e.defaultReps) e.defaultReps = 5; });
   state.routines.forEach(r => r.items.forEach(i => { i.rest = 30; if (!i.reps) i.reps = 5; }));
@@ -233,11 +235,7 @@ if (!state.migratedV4){
   save();
 }
 
-if (!state.migratedV5){
-  state.exercises.forEach(e => { e.emoji = ""; });
-  state.migratedV5 = true;
-  save();
-}
+state.exercises.forEach(e => { if (e.emoji) e.emoji = ""; });
 
 if (!state.profile){
   state.profile = { sex:"m", height:175, weight:75, age:30 };
@@ -256,6 +254,8 @@ if (!state.migratedV2){
   state.migratedV2 = true;
   save();
 }
+}
+runMigrations();
 
 function idbOpen(){
   return new Promise((res, rej) => {
@@ -292,6 +292,8 @@ function restoreFromIdb(){
         if (!state.deletedEx) state.deletedEx = [];
         if (!state.customGroups) state.customGroups = [];
         if (!state.groupIcons) state.groupIcons = {};
+        __restored = true;
+        runMigrations();
         try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch(e){}
         toast("Gespeicherte Daten wiederhergestellt \ud83d\udcbe");
         render();
@@ -301,11 +303,11 @@ function restoreFromIdb(){
 }
 function save(){
   const txt = JSON.stringify(state);
-  try { localStorage.setItem(STORE_KEY, txt); idbSet("state", txt); return; } catch(e){}
+  try { localStorage.setItem(STORE_KEY, txt); if (!__seedFallback || __restored) idbSet("state", txt); return; } catch(e){}
   try {
     if (state.autoBackups && state.autoBackups.length > 2) state.autoBackups = state.autoBackups.slice(0, 2);
     const t2 = JSON.stringify(state);
-    localStorage.setItem(STORE_KEY, t2); idbSet("state", t2);
+    localStorage.setItem(STORE_KEY, t2); if (!__seedFallback || __restored) idbSet("state", t2);
     toast("Speicher knapp – ältere automatische Sicherungen entfernt");
     return;
   } catch(e){}
@@ -314,7 +316,7 @@ function save(){
     (st2.exercises || []).forEach(x => { x.image = null; });
     (st2.autoBackups || []).forEach(b => { try { ((b.entry && b.entry.entries) || []).forEach(x => { delete x.image; }); } catch(e2){} });
     const t3 = JSON.stringify(st2);
-    localStorage.setItem(STORE_KEY, t3); idbSet("state", t3);
+    localStorage.setItem(STORE_KEY, t3); if (!__seedFallback || __restored) idbSet("state", t3);
     toast("Speicher knapp – Bilder wurden aus dem Speicher entfernt, Übungen und Verlauf bleiben");
     return;
   } catch(e){}
@@ -415,7 +417,7 @@ function renderStart(m){
     <div class="card" style="border-color:var(--acc)">
       <h3>${DAY_NAMES[dayPick]}: Training oder Ruhetag?</h3>
       <div class="row" style="flex-wrap:wrap">
-        ${state.routines.map(r=>`<button class="btn" data-setday="${r.id}">💪 ${esc(r.name)}</button>`).join("")}
+        ${state.routines.map(r=>`<button class="btn" data-setday="${r.id}">${esc(r.name)}</button>`).join("")}
         <button class="btn" data-setday="rest">😴 Ruhetag</button>
         <button class="btn" data-setday="none">✕ Frei (unplannt)</button>
         <button class="btn small" data-cancelpick>Abbrechen</button>
@@ -434,7 +436,7 @@ function renderStart(m){
         const today = d === todayKey;
         return `<div class="list-item" data-day="${d}" style="cursor:pointer;${today?"border-color:var(--acc);":""}">
           <div style="min-width:52px"><b>${d.toUpperCase()}</b>${today?' <span class="pill">heute</span>':""}</div>
-          <div class="flexgrow ${r?"":"muted"}">${r ? "💪 " + esc(r.name) : (isRest ? "😴 Ruhetag" : "frei")}</div>
+          <div class="flexgrow ${r?"":"muted"}">${r ? esc(r.name) : (isRest ? "😴 Ruhetag" : "frei")}</div>
           <button class="btn small" data-pick="${d}">${r || isRest ? "ändern" : "festlegen"}</button>
         </div>`;
       }).join("")}
@@ -846,7 +848,6 @@ function fileToDataUrl(file, cb){
 function exThumb(ex, size){
   const st = size ? `width:${size}px; height:${size}px;` : "";
   if (ex.image) return `<img class="exthumb" style="${st}" src="${ex.image}" alt="">`;
-  if (ex.emoji) return `<div class="exthumb" style="${st}">${esc(ex.emoji)}</div>`;
   return "";
 }
 function syncExForm(){
@@ -861,7 +862,6 @@ function syncExForm(){
   editEx.rest = clamp(parseInt($("#eRest").value)||30, 5, 600);
   editEx.notes = $("#eNotes").value.trim();
   editEx.kraft = clamp(parseFloat($("#eKraft").value)||0, 0, 200);
-  editEx.emoji = $("#eEmoji").value.trim();
 }
 function renderUebungen(m){
   const w = document.createElement("div");
@@ -889,12 +889,6 @@ function renderUebungen(m){
         <div><label>Wiederholungen pro Satz</label><input type="number" id="eReps" min="0" max="100" value="${editEx.defaultReps||0}"></div>
         <div><label>Sätze</label><input type="number" id="eSets" min="1" max="10" value="${editEx.sets||3}"></div>
         <div><label>Pause (s)</label><input type="number" id="eRest" min="5" max="600" value="${editEx.rest||30}"></div>
-        <div><label>Emoji (optional)</label><input id="eEmoji" maxlength="4" value="${esc(editEx.emoji||"")}"></div>
-        <div style="grid-column:1/-1"><label>Icon wählen (für die Übung)</label>
-          <div class="row" style="flex-wrap:wrap; gap:4px" id="iconPick">
-            ${["💪","💥","🔥","⛰️","🎯","🦵","🦶","🏋️","🤸","❤️","⚡","🏆"].map(ic=>`<button type="button" class="btn small" data-icon="${ic}">${ic}</button>`).join("")}
-          </div>
-        </div>
         <div style="grid-column:1/-1"><label>Bild (optional – Foto oder Ausführung)</label>
           <div class="row">
             ${exThumb(editEx, 64)}
@@ -957,14 +951,6 @@ function renderUebungen(m){
   const exGroupSel = $("#exGroup"); if (exGroupSel) exGroupSel.onchange = renderList;
 
   $("#btnNewEx").onclick = () => { editEx = { id:null, name:"", group:"", group2:"", springColor:"gelb", defaultTime:10, defaultReps:5, sets:3, rest:30, notes:"", kraft:0, emoji:"", image:null }; render(); };
-  if ($("#iconPick")){
-    $("#iconPick").querySelectorAll("[data-icon]").forEach(b => b.onclick = () => {
-      const ic = b.dataset.icon;
-      $("#eEmoji").value = ic;
-      $("#iconPick").querySelectorAll("[data-icon]").forEach(x => x.style.borderColor = "");
-      b.style.borderColor = "var(--acc)";
-    });
-  }
   const wireGroupNew = selId => {
     const sel = $(selId); if (!sel) return;
     sel.onchange = () => {
@@ -1117,12 +1103,12 @@ function renderRoutinen(m){
       <h3 style="margin-top:12px">💡 Trainingsplan-Vorschläge</h3>
       <div class="muted" style="margin-top:4px">Vorschlag antippen – der Plan öffnet sich direkt zum Bearbeiten: Übungen entnehmen (✕), Sätze ändern, Reihenfolge verschieben, Feder/Zeit anpassen. Erst „💾 Speichern“ legt ihn ab.</div>
       <div class="row" style="flex-wrap:wrap; margin-top:8px">
-        <button class="btn primary" id="btnNewGK">💪 Ganzkörper</button>
-        <button class="btn" data-suggest="oberkoerper">🏋️ Oberkörper</button>
-        <button class="btn" data-suggest="arme">💪 Arme</button>
-        <button class="btn" data-suggest="bauch">🎯 Bauch</button>
-        <button class="btn" data-suggest="beine">🦵 Beine</button>
-        <button class="btn" data-suggest="unterkoerper">🦿 Unterkörper</button>
+        <button class="btn primary" id="btnNewGK">Ganzkörper</button>
+        <button class="btn" data-suggest="oberkoerper">Oberkörper</button>
+        <button class="btn" data-suggest="arme">Arme</button>
+        <button class="btn" data-suggest="bauch">Bauch</button>
+        <button class="btn" data-suggest="beine">Beine</button>
+        <button class="btn" data-suggest="unterkoerper">Unterkörper</button>
       </div>
     </div>
     <div class="card">
