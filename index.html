@@ -90,7 +90,7 @@ hr.sep{border:none; border-top:1px solid var(--line); margin:12px 0}
 </head>
 <body>
 <header>
-  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.19</span><button class="btn small" id="btnUpdateTop" style="margin-left:6px" title="Nach Updates suchen &amp; neu laden">🔄</button><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
+  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.21</span><button class="btn small" id="btnUpdateTop" style="margin-left:6px" title="Nach Updates suchen &amp; neu laden">🔄</button><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
   <nav id="nav"></nav>
 </header>
 <main id="main"></main>
@@ -104,7 +104,7 @@ const $ = s => document.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const APP_VERSION = "1.19";
+const APP_VERSION = "1.21";
 const verPill = document.getElementById("verPill"); if (verPill) verPill.textContent = "v" + APP_VERSION;
 const updTop = document.getElementById("btnUpdateTop"); if (updTop) updTop.onclick = () => doAppUpdate();
 const APP_COPYRIGHT = "Copyright © by eMBeOeL " + new Date().getFullYear() + " – unterstützt von Vibe. Alle Rechte vorbehalten.";
@@ -167,7 +167,8 @@ const colorById = id => SPRING_COLORS.find(c => c.id === id) || SPRING_COLORS[0]
 const DAYS = ["mo","di","mi","do","fr","sa","so"];
 const DAY_NAMES = { mo:"Montag", di:"Dienstag", mi:"Mittwoch", do:"Donnerstag", fr:"Freitag", sa:"Samstag", so:"Sonntag" };
 
-const GROUP_EMOJI = { "Brust":"💥", "Rücken":"🔥", "Schultern":"⛰️", "Arme":"💪", "Bauch":"🎯", "Beine":"🦵", "Waden":"🦶" };
+const GROUP_EMOJI = { "Brust":"💥", "Obere Brust":"🔺", "Obere Brustmuskel":"🔺", "Oberarme":"💪", "Unterarme":"✊", "Rücken":"🔥", "Schultern":"🏋️", "Arme":"🦾", "Bauch":"🎯", "Beine":"🦵", "Waden":"🦶", "Po":"🍑", "Nacken":"🦴" };
+function groupEmoji(g){ return (state.groupIcons && state.groupIcons[g]) || GROUP_EMOJI[g] || "💪"; }
 
 function defaultExercises(){
   const E = (name, group, color, time, sets, note) =>
@@ -211,6 +212,7 @@ catch(e){ state = seedState(); }
 if (!state.exercises || !state.routines) state = Object.assign(seedState(), state);
 if (!state.deletedEx) state.deletedEx = [];
 if (!state.customGroups) state.customGroups = [];
+if (!state.groupIcons) state.groupIcons = {};
 
 if (!state.migratedAuto){
   state.exercises.forEach(e => { e.rest = 30; if (!e.defaultReps) e.defaultReps = 5; });
@@ -275,7 +277,7 @@ function lastValuesFor(exerciseId){
 }
 function exerciseById(id){ return state.exercises.find(e => e.id === id); }
 function allGroups(){
-  return [...new Set(["Brust","Rücken","Schultern","Arme","Bauch","Beine","Waden",
+  return [...new Set(["Brust","Obere Brustmuskel","Rücken","Schultern","Arme","Bauch","Beine","Waden",
     ...(state.customGroups||[]),
     ...state.exercises.map(e=>e.group||"").filter(Boolean),
     ...state.exercises.map(e=>e.group2||"").filter(Boolean)])];
@@ -751,13 +753,13 @@ function renderSummary(m){
       <h3 style="margin-top:10px">Soll / Haben</h3>
       <table>
         <tr><th>Übung</th><th>Soll</th><th>Haben</th></tr>
-        ${summary.rows.map(r=>`<tr><td>${GROUP_EMOJI[r.group]||"💪"} ${esc(r.name)}<div class="muted" style="font-size:.8rem">${esc([r.group, r.group2].filter(Boolean).join(" · "))}</div></td><td class="kbd">${r.planned}</td><td class="kbd" style="${r.done>=r.planned?"color:var(--ok); font-weight:700":""}">${r.done}</td></tr>`).join("")}
+        ${summary.rows.map(r=>`<tr><td>${groupEmoji(r.group)} ${esc(r.name)}<div class="muted" style="font-size:.8rem">${esc([r.group, r.group2].filter(Boolean).join(" · "))}</div></td><td class="kbd">${r.planned}</td><td class="kbd" style="${r.done>=r.planned?"color:var(--ok); font-weight:700":""}">${r.done}</td></tr>`).join("")}
         <tr><td><b>Gesamt</b></td><td class="kbd"><b>${summary.totalPlanned}</b></td><td class="kbd"><b>${summary.totalDone}</b></td></tr>
       </table>
       <h3 style="margin-top:12px">Trainierte Muskelgruppen</h3>
       ${Object.keys(groups).length ? Object.entries(groups).sort((a,b)=>b[1]-a[1]).map(([g,n])=>`
         <div class="row" style="margin-bottom:6px; align-items:center">
-          <div style="width:110px">${GROUP_EMOJI[g]||"💪"} ${esc(g)}</div>
+          <div style="width:110px">${groupEmoji(g)} ${esc(g)}</div>
           <div style="flex:1; height:14px; background:var(--card2); border-radius:7px; overflow:hidden"><div style="width:${Math.round(n/maxG*100)}%; height:100%; background:linear-gradient(90deg,#ffb020,#ff8c42)"></div></div>
           <div class="kbd" style="min-width:64px; text-align:right">${n} Sätze</div>
         </div>`).join("") : '<div class="muted">Keine Sätze erfasst.</div>'}
@@ -814,13 +816,13 @@ function renderUebungen(m){
         <div><label>Muskelgruppe</label>
           <select id="eGroup">
             <option value="">– keine –</option>
-            ${allGroups().map(g=>`<option value="${g}" ${editEx.group===g?"selected":""}>${GROUP_EMOJI[g]||"💪"} ${g}</option>`).join("")}
+            ${allGroups().map(g=>`<option value="${g}" ${editEx.group===g?"selected":""}>${groupEmoji(g)} ${g}</option>`).join("")}
             <option value="__new">＋ Eigene Gruppe …</option>
           </select></div>
         <div><label>Zweite Muskelgruppe (optional)</label>
           <select id="eGroup2">
             <option value="">– keine –</option>
-            ${allGroups().map(g=>`<option value="${g}" ${editEx.group2===g?"selected":""}>${GROUP_EMOJI[g]||"💪"} ${g}</option>`).join("")}
+            ${allGroups().map(g=>`<option value="${g}" ${editEx.group2===g?"selected":""}>${groupEmoji(g)} ${g}</option>`).join("")}
             <option value="__new">＋ Eigene Gruppe …</option>
           </select></div>
         <div><label>Standard-Federfarbe</label>
@@ -902,7 +904,7 @@ function renderUebungen(m){
   if ($("#iconPick")){
     $("#iconPick").querySelectorAll("[data-icon]").forEach(b => b.onclick = () => {
       const ic = b.dataset.icon;
-      $("#eEmoji").value = ic === "auto" ? (GROUP_EMOJI[$("#eGroup").value] || "💪") : ic;
+      $("#eEmoji").value = ic === "auto" ? groupEmoji($("#eGroup").value) : ic;
       $("#iconPick").querySelectorAll("[data-icon]").forEach(x => x.style.borderColor = "");
       b.style.borderColor = "var(--acc)";
     });
@@ -914,8 +916,14 @@ function renderUebungen(m){
         const g = (prompt("Name der neuen Muskelgruppe:") || "").trim();
         if (g){
           if (!allGroups().includes(g)) (state.customGroups = state.customGroups || []).push(g);
+          if (!GROUP_EMOJI[g]){
+            const ICONS = ["💪","✊","🦾","🏋️","💥","🔺","🔥","🎯","🦵","🦶","🫁","⭐"];
+            const pick = (prompt("Icon für \"" + g + "\" – Zahl eingeben:\n" + ICONS.map((ic,i)=>(i+1)+" "+ic).join("\n")) || "").trim();
+            const n = parseInt(pick, 10);
+            if (n >= 1 && n <= ICONS.length){ state.groupIcons = state.groupIcons || {}; state.groupIcons[g] = ICONS[n-1]; }
+          }
           const opt = document.createElement("option");
-          opt.value = g; opt.textContent = (GROUP_EMOJI[g] || "💪") + " " + g; opt.selected = true;
+          opt.value = g; opt.textContent = groupEmoji(g) + " " + g; opt.selected = true;
           sel.insertBefore(opt, sel.querySelector('option[value="__new"]'));
           save();
         } else sel.value = "";
