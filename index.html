@@ -90,7 +90,7 @@ hr.sep{border:none; border-top:1px solid var(--line); margin:12px 0}
 </head>
 <body>
 <header>
-  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.18</span><button class="btn small" id="btnUpdateTop" style="margin-left:6px" title="Nach Updates suchen &amp; neu laden">🔄</button><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
+  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.19</span><button class="btn small" id="btnUpdateTop" style="margin-left:6px" title="Nach Updates suchen &amp; neu laden">🔄</button><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
   <nav id="nav"></nav>
 </header>
 <main id="main"></main>
@@ -104,7 +104,7 @@ const $ = s => document.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const APP_VERSION = "1.18";
+const APP_VERSION = "1.19";
 const verPill = document.getElementById("verPill"); if (verPill) verPill.textContent = "v" + APP_VERSION;
 const updTop = document.getElementById("btnUpdateTop"); if (updTop) updTop.onclick = () => doAppUpdate();
 const APP_COPYRIGHT = "Copyright © by eMBeOeL " + new Date().getFullYear() + " – unterstützt von Vibe. Alle Rechte vorbehalten.";
@@ -171,7 +171,7 @@ const GROUP_EMOJI = { "Brust":"💥", "Rücken":"🔥", "Schultern":"⛰️", "A
 
 function defaultExercises(){
   const E = (name, group, color, time, sets, note) =>
-    ({ id: uid(), name, group, springColor: color, mode:"time", defaultTime: time, defaultReps: 5, sets, rest: 30, notes: note || "", kraft: 0, emoji: GROUP_EMOJI[group] || "💪", image: null });
+    ({ id: uid(), name, group, group2: null, springColor: color, mode:"time", defaultTime: time, defaultReps: 5, sets, rest: 30, notes: note || "", kraft: 0, emoji: GROUP_EMOJI[group] || "💪", image: null });
   return [
     E("Brustkompression","Brust","rot",10,3,"Expander vor der Brust drücken, Ellenbogen auf Schulterhöhe"),
     E("Brustzug","Brust","rot",10,3,"Arme ziehen von außen nach innen zur Körpermitte"),
@@ -210,6 +210,7 @@ try { state = JSON.parse(localStorage.getItem(STORE_KEY)) || seedState(); }
 catch(e){ state = seedState(); }
 if (!state.exercises || !state.routines) state = Object.assign(seedState(), state);
 if (!state.deletedEx) state.deletedEx = [];
+if (!state.customGroups) state.customGroups = [];
 
 if (!state.migratedAuto){
   state.exercises.forEach(e => { e.rest = 30; if (!e.defaultReps) e.defaultReps = 5; });
@@ -273,6 +274,12 @@ function lastValuesFor(exerciseId){
   return null;
 }
 function exerciseById(id){ return state.exercises.find(e => e.id === id); }
+function allGroups(){
+  return [...new Set(["Brust","Rücken","Schultern","Arme","Bauch","Beine","Waden",
+    ...(state.customGroups||[]),
+    ...state.exercises.map(e=>e.group||"").filter(Boolean),
+    ...state.exercises.map(e=>e.group2||"").filter(Boolean)])];
+}
 function routineById(id){ return state.routines.find(r => r.id === id); }
 function routineName(id){ const r = routineById(id); return r ? r.name : "—"; }
 
@@ -714,7 +721,7 @@ function finishSession(){
       save();
     }
     const doneSets = entries.length;
-    const rows = s.items.map(it => { const ex = exerciseById(it.exerciseId); return { name: it.name, group: (ex && ex.group) || "", planned: it.sets, done: it.done.length }; });
+    const rows = s.items.map(it => { const ex = exerciseById(it.exerciseId); return { name: it.name, group: (ex && ex.group) || "", group2: (ex && ex.group2) || "", planned: it.sets, done: it.done.length }; });
     summary = { routineName: s.routineName, date: Date.now(), rows, totalPlanned: rows.reduce((a,r)=>a+r.planned,0), totalDone: rows.reduce((a,r)=>a+r.done,0), kcal: kcalFor(entries) };
     session = null;
     toast("Training gespeichert! 💪 " + doneSets + " Sätze");
@@ -729,7 +736,12 @@ function finishSession(){
 function renderSummary(m){
   const w = document.createElement("div");
   const groups = {};
-  summary.rows.forEach(r => { if (r.done > 0 && r.group) groups[r.group] = (groups[r.group]||0) + r.done; });
+  summary.rows.forEach(r => {
+    if (r.done > 0){
+      if (r.group) groups[r.group] = (groups[r.group]||0) + r.done;
+      if (r.group2 && r.group2 !== r.group) groups[r.group2] = (groups[r.group2]||0) + r.done;
+    }
+  });
   const maxG = Math.max(1, ...Object.values(groups));
   w.innerHTML = `
     <h2>Training beendet 💪</h2>
@@ -739,7 +751,7 @@ function renderSummary(m){
       <h3 style="margin-top:10px">Soll / Haben</h3>
       <table>
         <tr><th>Übung</th><th>Soll</th><th>Haben</th></tr>
-        ${summary.rows.map(r=>`<tr><td>${GROUP_EMOJI[r.group]||"💪"} ${esc(r.name)}<div class="muted" style="font-size:.8rem">${esc(r.group)}</div></td><td class="kbd">${r.planned}</td><td class="kbd" style="${r.done>=r.planned?"color:var(--ok); font-weight:700":""}">${r.done}</td></tr>`).join("")}
+        ${summary.rows.map(r=>`<tr><td>${GROUP_EMOJI[r.group]||"💪"} ${esc(r.name)}<div class="muted" style="font-size:.8rem">${esc([r.group, r.group2].filter(Boolean).join(" · "))}</div></td><td class="kbd">${r.planned}</td><td class="kbd" style="${r.done>=r.planned?"color:var(--ok); font-weight:700":""}">${r.done}</td></tr>`).join("")}
         <tr><td><b>Gesamt</b></td><td class="kbd"><b>${summary.totalPlanned}</b></td><td class="kbd"><b>${summary.totalDone}</b></td></tr>
       </table>
       <h3 style="margin-top:12px">Trainierte Muskelgruppen</h3>
@@ -782,6 +794,7 @@ function syncExForm(){
   if (!editEx) return;
   editEx.name = $("#eName").value.trim();
   editEx.group = $("#eGroup").value.trim();
+  editEx.group2 = $("#eGroup2") ? $("#eGroup2").value.trim() : "";
   editEx.springColor = $("#eColor").value;
   editEx.defaultTime = clamp(parseInt($("#eTime").value)||10, 1, 600);
   editEx.defaultReps = clamp(parseInt($("#eReps").value)||0, 0, 100);
@@ -801,7 +814,14 @@ function renderUebungen(m){
         <div><label>Muskelgruppe</label>
           <select id="eGroup">
             <option value="">– keine –</option>
-            ${[...new Set(["Brust","Rücken","Schultern","Arme","Bauch","Beine","Waden", ...state.exercises.map(e=>e.group||"").filter(Boolean)])].map(g=>`<option value="${g}" ${editEx.group===g?"selected":""}>${GROUP_EMOJI[g]||"💪"} ${g}</option>`).join("")}
+            ${allGroups().map(g=>`<option value="${g}" ${editEx.group===g?"selected":""}>${GROUP_EMOJI[g]||"💪"} ${g}</option>`).join("")}
+            <option value="__new">＋ Eigene Gruppe …</option>
+          </select></div>
+        <div><label>Zweite Muskelgruppe (optional)</label>
+          <select id="eGroup2">
+            <option value="">– keine –</option>
+            ${allGroups().map(g=>`<option value="${g}" ${editEx.group2===g?"selected":""}>${GROUP_EMOJI[g]||"💪"} ${g}</option>`).join("")}
+            <option value="__new">＋ Eigene Gruppe …</option>
           </select></div>
         <div><label>Standard-Federfarbe</label>
           <select id="eColor">${SPRING_COLORS.map(c=>`<option value="${c.id}" data-kg="${c.kg}" ${c.id===editEx.springColor?"selected":""}>${c.name} (~${c.kg} kg)</option>`).join("")}</select></div>
@@ -839,7 +859,7 @@ function renderUebungen(m){
         <button class="btn primary" id="btnNewEx">+ Neue Übung</button>
         <select id="exGroup" style="width:auto">
           <option value="">Alle Muskelgruppen</option>
-          ${[...new Set(state.exercises.map(e=>e.group||"").filter(Boolean))].map(g=>`<option value="${g}">${g}</option>`).join("")}
+          ${allGroups().map(g=>`<option value="${g}">${g}</option>`).join("")}
         </select>
         <input id="exSearch" placeholder="🔍 Übungen durchsuchen..." style="flex:1; min-width:160px">
       </div>
@@ -850,14 +870,14 @@ function renderUebungen(m){
   const renderList = () => {
     const q = ($("#exSearch").value||"").toLowerCase();
     const gSel = $("#exGroup") ? $("#exGroup").value : "";
-    const items = state.exercises.filter(ex => (!gSel || (ex.group||"") === gSel) && (ex.name+" "+(ex.group||"")).toLowerCase().includes(q));
+    const items = state.exercises.filter(ex => (!gSel || (ex.group||"") === gSel || (ex.group2||"") === gSel) && (ex.name+" "+(ex.group||"")+" "+(ex.group2||"")).toLowerCase().includes(q));
     $("#exList").innerHTML = items.map(ex=>{
       const col = colorById(ex.springColor);
       const used = state.routines.some(r=>r.items.some(i=>i.exerciseId===ex.id));
       return `<div class="list-item">
         ${exThumb(ex)}
         <div class="flexgrow"><div class="title"><span class="dot" style="background:${col.hex}"></span>${esc(ex.name)}</div>
-        <div class="muted">${esc(ex.group||"")} · ${ex.defaultTime}s · ${ex.sets} Sätze · ${ex.defaultReps||0} Wh${ex.kraft ? " · Skala " + ex.kraft + " kg" : ""}${ex.notes?" · "+esc(ex.notes):""}</div></div>
+        <div class="muted">${esc([ex.group, ex.group2].filter(Boolean).join(" · "))} · ${ex.defaultTime}s · ${ex.sets} Sätze · ${ex.defaultReps||0} Wh${ex.kraft ? " · Skala " + ex.kraft + " kg" : ""}${ex.notes?" · "+esc(ex.notes):""}</div></div>
         <div class="row" style="gap:6px">
           <button class="btn small" data-edit="${ex.id}">✎</button>
           <button class="btn small danger" data-del="${ex.id}" ${used?'title="In Trainingsplänen verwendet – Löschen entfernt sie dort ebenfalls"':""}>🗑</button>
@@ -878,7 +898,7 @@ function renderUebungen(m){
   $("#exSearch").oninput = renderList;
   const exGroupSel = $("#exGroup"); if (exGroupSel) exGroupSel.onchange = renderList;
 
-  $("#btnNewEx").onclick = () => { editEx = { id:null, name:"", group:"", springColor:"gelb", defaultTime:10, defaultReps:5, sets:3, rest:30, notes:"", kraft:0, emoji:"💪", image:null }; render(); };
+  $("#btnNewEx").onclick = () => { editEx = { id:null, name:"", group:"", group2:"", springColor:"gelb", defaultTime:10, defaultReps:5, sets:3, rest:30, notes:"", kraft:0, emoji:"💪", image:null }; render(); };
   if ($("#iconPick")){
     $("#iconPick").querySelectorAll("[data-icon]").forEach(b => b.onclick = () => {
       const ic = b.dataset.icon;
@@ -887,6 +907,22 @@ function renderUebungen(m){
       b.style.borderColor = "var(--acc)";
     });
   }
+  const wireGroupNew = selId => {
+    const sel = $(selId); if (!sel) return;
+    sel.onchange = () => {
+      if (sel.value === "__new"){
+        const g = (prompt("Name der neuen Muskelgruppe:") || "").trim();
+        if (g){
+          if (!allGroups().includes(g)) (state.customGroups = state.customGroups || []).push(g);
+          const opt = document.createElement("option");
+          opt.value = g; opt.textContent = (GROUP_EMOJI[g] || "💪") + " " + g; opt.selected = true;
+          sel.insertBefore(opt, sel.querySelector('option[value="__new"]'));
+          save();
+        } else sel.value = "";
+      }
+    };
+  };
+  wireGroupNew("#eGroup"); wireGroupNew("#eGroup2");
   if (editEx){
     const imgInput = $("#eImg");
     if (imgInput) imgInput.onchange = () => {
@@ -926,11 +962,11 @@ function renderRoutinen(m){
         <div class="row" style="margin-top:8px">
           <select id="rGroupSel" style="width:auto">
             <option value="">Alle Gruppen</option>
-            ${[...new Set(state.exercises.map(e=>e.group||"").filter(Boolean))].map(g=>`<option value="${g}">${g}</option>`).join("")}
+            ${allGroups().map(g=>`<option value="${g}">${g}</option>`).join("")}
           </select>
           <input id="rSearch" placeholder="🔍 Übung suchen..." style="flex:1; min-width:140px">
           <select id="rAddSel" style="flex:1">
-            ${state.exercises.map(ex=>`<option value="${ex.id}">${esc(ex.name)} (${esc(ex.group||"")})</option>`).join("")}
+            ${state.exercises.map(ex=>`<option value="${ex.id}">${esc(ex.name)} (${esc([ex.group, ex.group2].filter(Boolean).join(" · "))})</option>`).join("")}
           </select>
           <button class="btn" id="rAdd">+ Hinzufügen</button>
         </div>
@@ -977,7 +1013,7 @@ function renderRoutinen(m){
         const g = $("#rGroupSel") ? $("#rGroupSel").value : "";
         $("#rAddSel").querySelectorAll("option").forEach(o => {
           const ex = exerciseById(o.value);
-          const ok = (!g || (ex && (ex.group||"")) === g) && o.textContent.toLowerCase().includes(q);
+          const ok = (!g || (ex && ((ex.group||"") === g || (ex.group2||"") === g))) && o.textContent.toLowerCase().includes(q);
           o.style.display = ok ? "" : "none";
         });
         const first = [...$("#rAddSel").options].find(o => o.style.display !== "none");
