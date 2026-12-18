@@ -90,7 +90,7 @@ hr.sep{border:none; border-top:1px solid var(--line); margin:12px 0}
 </head>
 <body>
 <header>
-  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.27</span><button class="btn small" id="btnUpdateTop" style="margin-left:6px" title="Nach Updates suchen &amp; neu laden">🔄</button><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
+  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.28</span><button class="btn small" id="btnUpdateTop" style="margin-left:6px" title="Nach Updates suchen &amp; neu laden">🔄</button><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
   <nav id="nav"></nav>
 </header>
 <main id="main"></main>
@@ -104,7 +104,7 @@ const $ = s => document.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const APP_VERSION = "1.27";
+const APP_VERSION = "1.28";
 const verPill = document.getElementById("verPill"); if (verPill) verPill.textContent = "v" + APP_VERSION;
 const updTop = document.getElementById("btnUpdateTop"); if (updTop) updTop.onclick = () => doAppUpdate();
 const APP_COPYRIGHT = "Copyright © by eMBeOeL " + new Date().getFullYear() + " – unterstützt von Vibe. Alle Rechte vorbehalten.";
@@ -1477,17 +1477,8 @@ function renderDaten(m){
   $("#btnUpdate").onclick = doAppUpdate;
   const stoInfo = $("#stoInfo");
   if (stoInfo){
-    if (navigator.storage && navigator.storage.estimate){
-      Promise.all([
-        navigator.storage.estimate(),
-        navigator.storage.persisted ? navigator.storage.persisted() : Promise.resolve(false)
-      ]).then(arr => {
-        const es = arr[0], pers = arr[1];
-        stoInfo.textContent = "Belegt: ca. " + Math.max(1, Math.round((es.usage || 0) / 1024)) + " kB \u2013 deine Daten sind " + (pers ? "vor automatischer L\u00f6schung gesch\u00fctzt \u2713" : "im normalen Browserspeicher");
-      }).catch(() => { stoInfo.textContent = "Speicherstatus nicht verf\u00fcgbar."; });
-    } else {
-      stoInfo.textContent = "Deine Daten liegen im Browserspeicher dieser App.";
-    }
+    updateStoInfo();
+    setTimeout(updateStoInfo, 2500);
   }
   $("#btnIO").onclick = () => { ioPick = !ioPick; render(); };
   w.querySelectorAll("[data-bkdl]").forEach(b => b.onclick = () => {
@@ -1619,6 +1610,26 @@ if ("serviceWorker" in navigator){
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(()=>{}));
 }
 
+function updateStoInfo(){
+  const stoInfo = $("#stoInfo");
+  if (!stoInfo) return;
+  const calc = () => {
+    if (navigator.storage && navigator.storage.estimate){
+      Promise.all([
+        navigator.storage.estimate(),
+        navigator.storage.persisted ? navigator.storage.persisted() : Promise.resolve(false)
+      ]).then(arr => {
+        const es = arr[0], pers = arr[1];
+        stoInfo.textContent = "Belegt: ca. " + Math.max(1, Math.round((es.usage || 0) / 1024)) + " kB \u2013 deine Daten sind " + (pers ? "vor automatischer L\u00f6schung gesch\u00fctzt \u2713" : "im normalen Browserspeicher");
+      }).catch(() => { stoInfo.textContent = "Speicherstatus nicht verf\u00fcgbar."; });
+    } else {
+      stoInfo.textContent = "Deine Daten liegen im Browserspeicher dieser App.";
+    }
+  };
+  if (navigator.storage && navigator.storage.persist){
+    try { navigator.storage.persist().then(calc).catch(calc); } catch(e){ calc(); }
+  } else calc();
+}
 if (navigator.storage && navigator.storage.persist){ try { navigator.storage.persist().catch(function(){}); } catch(e){} }
 if (__seedFallback) restoreFromIdb();
 
