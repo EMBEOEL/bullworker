@@ -1,4 +1,4 @@
-const CACHE = "bullworker-v28";
+const CACHE = "bullworker-v29";
 const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
 
 self.addEventListener("install", e => {

@@ -90,7 +90,7 @@ hr.sep{border:none; border-top:1px solid var(--line); margin:12px 0}
 </head>
 <body>
 <header>
-  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.25</span><button class="btn small" id="btnUpdateTop" style="margin-left:6px" title="Nach Updates suchen &amp; neu laden">🔄</button><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
+  <h1><span class="logo">BW</span> Bullworker Trainer <span class="pill" id="verPill">v1.26</span><button class="btn small" id="btnUpdateTop" style="margin-left:6px" title="Nach Updates suchen &amp; neu laden">🔄</button><button id="btnInstall" class="btn small primary hidden" style="margin-left:auto">📲 App installieren</button></h1>
   <nav id="nav"></nav>
 </header>
 <main id="main"></main>
@@ -104,7 +104,7 @@ const $ = s => document.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const APP_VERSION = "1.25";
+const APP_VERSION = "1.26";
 const verPill = document.getElementById("verPill"); if (verPill) verPill.textContent = "v" + APP_VERSION;
 const updTop = document.getElementById("btnUpdateTop"); if (updTop) updTop.onclick = () => doAppUpdate();
 const APP_COPYRIGHT = "Copyright © by eMBeOeL " + new Date().getFullYear() + " – unterstützt von Vibe. Alle Rechte vorbehalten.";
@@ -167,10 +167,9 @@ const colorById = id => SPRING_COLORS.find(c => c.id === id) || SPRING_COLORS[0]
 const DAYS = ["mo","di","mi","do","fr","sa","so"];
 const DAY_NAMES = { mo:"Montag", di:"Dienstag", mi:"Mittwoch", do:"Donnerstag", fr:"Freitag", sa:"Samstag", so:"Sonntag" };
 
-const GROUP_EMOJI = { "Brust":"💥", "Obere Brust":"🔺", "Obere Brustmuskel":"🔺", "Oberarme":"💪", "Unterarme":"✊", "Rücken":"🔥", "Schultern":"🏋️", "Arme":"🦾", "Bauch":"🎯", "Beine":"🦵", "Waden":"🦶", "Po":"🍑", "Nacken":"🦴" };
 function defaultExercises(){
   const E = (name, group, color, time, sets, note) =>
-    ({ id: uid(), name, group, group2: null, springColor: color, mode:"time", defaultTime: time, defaultReps: 5, sets, rest: 30, notes: note || "", kraft: 0, emoji: GROUP_EMOJI[group] || "💪", image: null });
+    ({ id: uid(), name, group, group2: null, springColor: color, mode:"time", defaultTime: time, defaultReps: 5, sets, rest: 30, notes: note || "", kraft: 0, emoji: "", image: null });
   return [
     E("Brustkompression","Brust","rot",10,3,"Expander vor der Brust drücken, Ellenbogen auf Schulterhöhe"),
     E("Brustzug","Brust","rot",10,3,"Arme ziehen von außen nach innen zur Körpermitte"),
@@ -221,7 +220,7 @@ if (!state.migratedAuto){
 }
 
 if (!state.migratedV3){
-  state.exercises.forEach(e => { if (!e.emoji) e.emoji = GROUP_EMOJI[e.group] || "💪"; if (e.image === undefined) e.image = null; });
+  state.exercises.forEach(e => { if (e.image === undefined) e.image = null; });
   state.migratedV3 = true;
   save();
 }
@@ -231,6 +230,12 @@ if (!state.migratedV4){
   const del = state.deletedEx || [];
   defaultExercises().forEach(e => { if (!have.has(e.name) && !del.includes(e.name)) state.exercises.push(e); });
   state.migratedV4 = true;
+  save();
+}
+
+if (!state.migratedV5){
+  state.exercises.forEach(e => { e.emoji = ""; });
+  state.migratedV5 = true;
   save();
 }
 
@@ -495,7 +500,7 @@ function startSession(routine){
       kg: last ? last.kg : colorById(it.springColor || ex.springColor).kg,
       kraft: last ? (last.kraft||0) : (it.kraft || ex.kraft || 0),
       last: last ? `${last.kg} kg · ${last.time}s${last.reps ? " · " + last.reps + " Wh" : ""}${last.kraft ? " · Skala " + last.kraft + " kg" : ""} (${colorById(last.springColor).name})` : null,
-      emoji: ex.emoji || "💪", image: ex.image || null, desc: ex.notes || "",
+      emoji: ex.emoji || "", image: ex.image || null, desc: ex.notes || "",
       done: []
     };
   }).filter(Boolean);
@@ -560,7 +565,7 @@ function renderSession(m){
       <div class="bar-wrap"><div class="bar" style="width:${pct}%"></div></div>
       <h2 style="margin-top:10px">${esc(it.name)}</h2>
       <div class="row" style="margin-top:8px; align-items:flex-start">
-        ${it.image ? `<img class="exthumb" src="${it.image}" alt="">` : `<div class="exthumb">${esc(it.emoji||"💪")}</div>`}
+        ${it.image ? `<img class="exthumb" src="${it.image}" alt="">` : (it.emoji ? `<div class="exthumb">${esc(it.emoji)}</div>` : "")}
         <div class="muted flexgrow" style="line-height:1.5">${esc(it.desc||"")}</div>
       </div>
       <div class="muted" style="margin-top:6px">Sätze gesamt: ${it.sets} \u00b7 erledigt: ${it.done.length} · 🔥 diese Übung: ≈ ${kcalFor(it.done)} kcal</div>
@@ -590,7 +595,7 @@ function renderSession(m){
       ${s.items.map((x,i)=>{
         const doneAll = x.done.length >= x.sets;
         return `<div class="list-item" style="${i===s.idx?"border-color:var(--acc);":""}${doneAll?"opacity:.6;":""}">
-          ${x.image ? `<img class="exthumb" style="width:42px; height:42px" src="${x.image}" alt="">` : `<div class="exthumb" style="width:42px; height:42px; font-size:1.1rem">${esc(x.emoji||"💪")}</div>`}
+          ${x.image ? `<img class="exthumb" style="width:42px; height:42px" src="${x.image}" alt="">` : (x.emoji ? `<div class="exthumb" style="width:42px; height:42px; font-size:1.1rem">${esc(x.emoji)}</div>` : "")}
           <div class="flexgrow"><div class="title">${esc(x.name)} ${'<span class="setok">✓</span>'.repeat(x.done.length)} ${doneAll?'<span class="pill" style="background:var(--ok); color:#08130d; border-color:var(--ok); font-size:.72rem; padding:1px 8px">erledigt</span>':""}</div>
           <div class="muted">Sätze: ${x.done.length}/${x.sets} · ${x.time}s · ${x.reps||0} Wh</div></div>
           ${i===s.idx?'<span class="pill" style="border-color:var(--acc); color:var(--acc)">aktuell</span>':""}
@@ -840,7 +845,9 @@ function fileToDataUrl(file, cb){
 }
 function exThumb(ex, size){
   const st = size ? `width:${size}px; height:${size}px;` : "";
-  return ex.image ? `<img class="exthumb" style="${st}" src="${ex.image}" alt="">` : `<div class="exthumb" style="${st}">${esc(ex.emoji||"💪")}</div>`;
+  if (ex.image) return `<img class="exthumb" style="${st}" src="${ex.image}" alt="">`;
+  if (ex.emoji) return `<div class="exthumb" style="${st}">${esc(ex.emoji)}</div>`;
+  return "";
 }
 function syncExForm(){
   if (!editEx) return;
@@ -882,7 +889,7 @@ function renderUebungen(m){
         <div><label>Wiederholungen pro Satz</label><input type="number" id="eReps" min="0" max="100" value="${editEx.defaultReps||0}"></div>
         <div><label>Sätze</label><input type="number" id="eSets" min="1" max="10" value="${editEx.sets||3}"></div>
         <div><label>Pause (s)</label><input type="number" id="eRest" min="5" max="600" value="${editEx.rest||30}"></div>
-        <div><label>Emoji (Icon)</label><input id="eEmoji" maxlength="4" value="${esc(editEx.emoji||"💪")}"></div>
+        <div><label>Emoji (optional)</label><input id="eEmoji" maxlength="4" value="${esc(editEx.emoji||"")}"></div>
         <div style="grid-column:1/-1"><label>Icon wählen (für die Übung)</label>
           <div class="row" style="flex-wrap:wrap; gap:4px" id="iconPick">
             ${["💪","💥","🔥","⛰️","🎯","🦵","🦶","🏋️","🤸","❤️","⚡","🏆"].map(ic=>`<button type="button" class="btn small" data-icon="${ic}">${ic}</button>`).join("")}
@@ -949,7 +956,7 @@ function renderUebungen(m){
   $("#exSearch").oninput = renderList;
   const exGroupSel = $("#exGroup"); if (exGroupSel) exGroupSel.onchange = renderList;
 
-  $("#btnNewEx").onclick = () => { editEx = { id:null, name:"", group:"", group2:"", springColor:"gelb", defaultTime:10, defaultReps:5, sets:3, rest:30, notes:"", kraft:0, emoji:"💪", image:null }; render(); };
+  $("#btnNewEx").onclick = () => { editEx = { id:null, name:"", group:"", group2:"", springColor:"gelb", defaultTime:10, defaultReps:5, sets:3, rest:30, notes:"", kraft:0, emoji:"", image:null }; render(); };
   if ($("#iconPick")){
     $("#iconPick").querySelectorAll("[data-icon]").forEach(b => b.onclick = () => {
       const ic = b.dataset.icon;
